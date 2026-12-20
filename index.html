@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="sunflower-sky">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#f5b82e" />
+  <title>UltimaOS v2</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 200'%3E%3Cpolygon points='100,18 117,62 162,48 138,90 182,100 138,110 162,152 117,138 100,182 83,138 38,152 62,110 18,100 62,90 38,48 83,62' fill='%23f7c948' stroke='%232d1b0b' stroke-width='6'/%3E%3Ccircle cx='100' cy='100' r='26' fill='%235c3818' stroke='%232d1b0b' stroke-width='6'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="css/styles.css" />
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+</head>
+<body class="mode-xp wallpaper-sunny-meadow">
+
+  <!-- ===================== BOOT / STANDBY SCREEN ===================== -->
+  <div id="boot-screen" class="boot-screen is-standby" role="status" aria-live="polite">
+    <div class="boot-bg-glow"></div>
+
+    <!-- Standby Power Button Stage -->
+    <div id="power-stage" class="power-stage">
+      <div class="standby-led-pill">
+        <span class="standby-led-dot" aria-hidden="true"></span>
+        <span>STANDBY</span>
+      </div>
+      <button id="power-on-btn" class="power-on-btn" type="button" aria-label="Power on UltimaOS">
+        <svg viewBox="0 0 64 64" width="54" height="54" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <path d="M20 18a20 20 0 1 0 24 0" fill="none" stroke="currentColor" stroke-width="5.5" stroke-linecap="round" />
+          <line x1="32" y1="10" x2="32" y2="30" stroke="currentColor" stroke-width="5.5" stroke-linecap="round" />
+        </svg>
+      </button>
+      <div class="power-wordmark">
+        <span class="power-title">Ultima<span class="power-title-accent">OS</span></span>
+        <span class="power-subtitle">Press Power to boot with full sound</span>
+      </div>
+      <button id="standby-sound-toggle" class="power-pill-btn" type="button" title="Toggle boot &amp; UI sounds">
+        &#128266; Sound ON
+      </button>
+    </div>
+
+    <div id="boot-card" class="boot-card">
+      <div id="boot-logo-stage" class="boot-logo-stage" aria-hidden="true"></div>
+      <div class="boot-wordmark">
+        <span class="boot-title">Ultima<span class="boot-title-accent">OS</span></span>
+        <span class="boot-subtitle">Sunflower Edition &bull; Prototype v2</span>
+      </div>
+      <div class="boot-progress-wrap">
+        <div class="boot-progress-track">
+          <div id="boot-progress-bar" class="boot-progress-bar"></div>
+        </div>
+        <div id="boot-status-text" class="boot-status-text">Loading<span class="boot-dots"></span></div>
+      </div>
+      <div class="boot-actions">
+        <button id="boot-chime-btn" class="boot-pill-btn" type="button" title="Enable boot chime & UI sounds">
+          &#128266; Enable Sound
+        </button>
+        <button id="boot-skip-btn" class="boot-pill-btn boot-pill-subtle" type="button">
+          Skip &raquo;
+        </button>
+      </div>
+    </div>
+    <div class="boot-footer">Sandboxed to <code>UltimaOS/</code> &bull; Prototype v2</div>
+  </div>
+
+  <!-- ===================== XP DESKTOP SHELL ===================== -->
+  <div id="desktop-shell" class="desktop-shell" aria-label="UltimaOS Desktop">
+    <div id="wallpaper-layer" class="wallpaper-layer"></div>
+
+    <div id="desktop-icons" class="desktop-icons" role="list" aria-label="Desktop Shortcuts"></div>
+
+    <div id="windows-layer" class="windows-layer"></div>
+
+    <!-- Classic Two-Column Start Menu -->
+    <div id="start-menu" class="start-menu hidden" role="menu" aria-label="Start Menu">
+      <div class="start-menu-header">
+        <div id="start-user-avatar" class="start-user-avatar"></div>
+        <div class="start-user-info">
+          <div class="start-user-name">Sunflower User</div>
+          <div class="start-user-badge">UltimaOS/ Sandbox</div>
+        </div>
+      </div>
+      <div class="start-menu-body">
+        <div class="start-menu-left">
+          <div class="start-section-label">Programs</div>
+          <div id="start-apps-list" class="start-apps-list"></div>
+          <div class="start-divider"></div>
+          <button id="start-all-explorer" class="start-item start-item-bold" type="button">
+            <span class="start-item-icon">&#128193;</span>
+            <span class="start-item-text">All Files (SunExplorer)</span>
+          </button>
+        </div>
+        <div class="start-menu-right">
+          <button class="start-place" data-folder="Desktop" type="button"><span>&#128421;</span> Desktop</button>
+          <button class="start-place" data-folder="Documents" type="button"><span>&#128196;</span> Documents</button>
+          <button class="start-place" data-folder="Pictures" type="button"><span>&#128444;</span> Pictures</button>
+          <button class="start-place" data-folder="Music" type="button"><span>&#127925;</span> Music</button>
+          <button class="start-place" data-folder="Projects" type="button"><span>&#128736;</span> Projects</button>
+          <button class="start-place" data-folder="Recycle Bin" type="button"><span>&#128465;</span> Recycle Bin</button>
+          <div class="start-divider-right"></div>
+          <button id="start-open-settings" class="start-place" type="button"><span>&#9881;</span> Settings &amp; Boot Lab</button>
+          <button id="start-switch-dsi" class="start-place" type="button"><span>&#127918;</span> Switch to DSi Mode</button>
+        </div>
+      </div>
+      <div class="start-menu-footer">
+        <button id="start-replay-boot" class="start-footer-btn" type="button">
+          &#10024; Replay Boot
+        </button>
+        <button id="start-close-btn" class="start-footer-btn" type="button">
+          &#9211; Power Off
+        </button>
+      </div>
+    </div>
+
+    <!-- XP Taskbar -->
+    <div id="taskbar" class="taskbar">
+      <button id="start-btn" class="start-btn" type="button" aria-expanded="false" aria-controls="start-menu">
+        <span id="start-btn-logo" class="start-btn-logo"></span>
+        <span class="start-btn-text">Start</span>
+      </button>
+
+      <div id="taskbar-tabs" class="taskbar-tabs"></div>
+
+      <div id="system-tray" class="system-tray">
+        <button id="tray-sandbox" class="tray-badge is-local" type="button" title="Click to manage Google Drive sandbox connection">
+          <span class="tray-dot"></span> <span id="tray-sandbox-label">Local Mode</span>
+        </button>
+        <button id="tray-mode-toggle" class="tray-btn" type="button" title="Switch between XP Desktop and DSi Handheld mode">
+          DSi
+        </button>
+        <button id="tray-sound-toggle" class="tray-btn" type="button" title="Toggle UI Sounds">
+          &#128266;
+        </button>
+        <div id="tray-clock" class="tray-clock" title="Local Time">12:00 PM</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================== DSi HANDHELD SHELL ===================== -->
+  <div id="dsi-shell" class="dsi-shell" aria-label="UltimaOS DSi Menu">
+    <div class="dsi-device">
+      <!-- Top Screen -->
+      <div id="dsi-top-screen" class="dsi-screen dsi-top-screen">
+        <div class="dsi-status-bar">
+          <div class="dsi-status-left">
+            <span class="dsi-wifi-icon" title="Drive Sandbox Prototype">&#9679; UltimaOS</span>
+            <span id="dsi-date" class="dsi-status-date">12/19</span>
+          </div>
+          <div class="dsi-status-right">
+            <button id="dsi-drive-btn" class="dsi-mini-btn dsi-drive-btn" type="button" title="Manage Google Drive sandbox">Local</button>
+            <button id="dsi-sound-toggle" class="dsi-mini-btn" type="button" title="Toggle sound">&#128266;</button>
+            <button id="dsi-mode-toggle" class="dsi-mini-btn" type="button" title="Switch to XP Desktop mode">XP</button>
+            <span id="dsi-clock" class="dsi-status-clock">12:00</span>
+          </div>
+        </div>
+
+        <div class="dsi-top-content">
+          <div id="dsi-preview-card" class="dsi-preview-card">
+            <div id="dsi-top-logo" class="dsi-top-logo"></div>
+            <div class="dsi-preview-info">
+              <div id="dsi-preview-title" class="dsi-preview-title">UltimaOS</div>
+              <div id="dsi-preview-tagline" class="dsi-preview-tagline">Tap a tile below to preview &amp; launch!</div>
+            </div>
+            <button id="dsi-open-selected-btn" class="dsi-launch-btn hidden" type="button">
+              Open &#9654;
+            </button>
+          </div>
+        </div>
+
+        <div class="dsi-top-footer">
+          <span class="dsi-sandbox-note">&#128274; Sandboxed to UltimaOS/ &bull; Sunflower Edition</span>
+        </div>
+      </div>
+
+      <!-- Hinge -->
+      <div class="dsi-hinge">
+        <span class="dsi-hinge-led"></span>
+      </div>
+
+      <!-- Bottom Touch Screen -->
+      <div id="dsi-bottom-screen" class="dsi-screen dsi-bottom-screen">
+        <div id="dsi-tile-grid" class="dsi-tile-grid" role="grid" aria-label="DSi Apps"></div>
+        <div class="dsi-bottom-bar">
+          <button id="dsi-boot-btn" class="dsi-bar-btn" type="button">&#9211; Power</button>
+          <div class="dsi-bar-label">UltimaOS Menu</div>
+          <button id="dsi-settings-btn" class="dsi-bar-btn" type="button">&#9881; Settings</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Full-screen App Modal for DSi Mode -->
+    <div id="dsi-app-modal" class="dsi-app-modal hidden" role="dialog" aria-modal="true">
+      <div class="dsi-modal-header">
+        <button id="dsi-home-btn" class="dsi-home-btn" type="button">&larr; Home</button>
+        <div class="dsi-modal-title-wrap">
+          <span id="dsi-modal-icon" class="dsi-modal-icon"></span>
+          <span id="dsi-modal-title" class="dsi-modal-title">App</span>
+        </div>
+        <button id="dsi-modal-xp-btn" class="dsi-mini-btn" type="button" title="Switch to XP Desktop">XP</button>
+      </div>
+      <div id="dsi-modal-body" class="dsi-modal-body"></div>
+    </div>
+  </div>
+
+  <!-- Global Toast Container -->
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <!-- Classic defer scripts (no ES modules) -->
+  <script defer src="js/sound.js"></script>
+  <script defer src="js/logo.js"></script>
+  <script defer src="js/gif.js"></script>
+  <script defer src="js/drive.js"></script>
+  <script defer src="js/fs.js"></script>
+  <script defer src="js/voxdaw.js"></script>
+  <script defer src="js/games.js"></script>
+  <script defer src="js/apps.js"></script>
+  <script defer src="js/os.js"></script>
+</body>
+</html>
