@@ -10,13 +10,19 @@
     var node = document.createElement(tag);
     if (attrs) {
       Object.keys(attrs).forEach(function (k) {
-        if (k === "class") node.className = attrs[k];
-        else if (k === "html") node.innerHTML = attrs[k];
-        else if (k === "text") node.textContent = attrs[k];
-        else if (k.indexOf("on") === 0 && typeof attrs[k] === "function") {
-          node.addEventListener(k.slice(2).toLowerCase(), attrs[k]);
+        var val = attrs[k];
+        if (val == null || val === false) return;
+        if (k === "class") node.className = val;
+        else if (k === "html") node.innerHTML = val;
+        else if (k === "text") node.textContent = val;
+        else if (k.indexOf("on") === 0 && typeof val === "function") {
+          node.addEventListener(k.slice(2).toLowerCase(), val);
+        } else if (val === true) {
+          node.setAttribute(k, "");
+          if (k in node) node[k] = true;
         } else {
-          node.setAttribute(k, attrs[k]);
+          node.setAttribute(k, val);
+          if (k === "selected" || k === "disabled" || k === "checked") node[k] = true;
         }
       });
     }
@@ -298,6 +304,8 @@
     var seconds = 0;
     var timerId = null;
     var won = false;
+    var lastCardTap = null;
+    var lastCardTapTime = 0;
 
     var movesLbl = el("span", { class: "sol-stat", text: "Moves: 0" });
     var timeLbl = el("span", { class: "sol-stat", text: "Time: 0s" });
@@ -537,13 +545,17 @@
         wasteSlot.appendChild(makeCardEl(wc, wSel, {
           onClick: function (e) {
             e.stopPropagation();
+            var now = Date.now();
+            if (lastCardTap === "waste" && now - lastCardTapTime < 420) {
+              lastCardTap = null;
+              lastCardTapTime = 0;
+              if (tryMoveToFoundation("waste", 0)) return;
+            }
+            lastCardTap = "waste";
+            lastCardTapTime = now;
             selection = wSel ? null : { zone: "waste" };
             window.Ultima.Sound.click();
             render();
-          },
-          onDblClick: function (e) {
-            e.stopPropagation();
-            tryMoveToFoundation("waste", 0);
           }
         }));
       }
@@ -613,6 +625,15 @@
             onClick: function (e) {
               e.stopPropagation();
               if (!card.faceUp) return;
+              var tapKey = "tab_" + ci + "_" + idx;
+              var now = Date.now();
+              if (idx === col.length - 1 && lastCardTap === tapKey && now - lastCardTapTime < 420) {
+                lastCardTap = null;
+                lastCardTapTime = 0;
+                if (tryMoveToFoundation("tab", ci)) return;
+              }
+              lastCardTap = tapKey;
+              lastCardTapTime = now;
               if (selection) {
                 if (selection.zone === "tab" && selection.col === ci && selection.idx === idx) {
                   selection = null;
@@ -633,10 +654,6 @@
               selection = { zone: "tab", col: ci, idx: idx };
               window.Ultima.Sound.click();
               render();
-            },
-            onDblClick: function (e) {
-              e.stopPropagation();
-              if (idx === col.length - 1) tryMoveToFoundation("tab", ci);
             }
           });
           colEl.appendChild(cardEl);

@@ -9,6 +9,9 @@
   var activeSongTimer = null;
   var activeSongId = null;
   var activeGain = null;
+  var songAnalyser = null;
+  var masterBus = null;
+  var recDest = null;
   var masterVolume = 0.45;
   var songLevel = 0;
 
@@ -17,6 +20,19 @@
       var AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (!AudioCtx) return null;
       ctx = new AudioCtx();
+    }
+    if (!masterBus) {
+      masterBus = ctx.createGain();
+      masterBus.gain.value = 1;
+      masterBus.connect(ctx.destination);
+      if (typeof ctx.createMediaStreamDestination === "function") {
+        try {
+          recDest = ctx.createMediaStreamDestination();
+          masterBus.connect(recDest);
+        } catch (e) {
+          recDest = null;
+        }
+      }
     }
     if (ctx.state === "suspended") {
       ctx.resume().catch(function () {});
@@ -41,7 +57,7 @@
     gain.gain.linearRampToValueAtTime(v, now + 0.012);
     gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
     osc.connect(gain);
-    gain.connect(ac.destination);
+    gain.connect(masterBus || ac.destination);
     osc.start(now);
     osc.stop(now + duration + 0.03);
   }
@@ -116,7 +132,15 @@
       var now = ac.currentTime;
       if (!activeGain) {
         activeGain = ac.createGain();
-        activeGain.connect(ac.destination);
+        if (typeof ac.createAnalyser === "function") {
+          songAnalyser = ac.createAnalyser();
+          songAnalyser.fftSize = 256;
+          songAnalyser.smoothingTimeConstant = 0.78;
+          activeGain.connect(songAnalyser);
+          songAnalyser.connect(masterBus || ac.destination);
+        } else {
+          activeGain.connect(masterBus || ac.destination);
+        }
       }
       activeGain.gain.setValueAtTime(masterVolume * 0.24, now);
 
@@ -223,6 +247,10 @@
     playSong: playSong,
     stopSong: stopSong,
     getActiveSong: function () { return activeSongId; },
-    getLevel: function () { return songLevel; }
+    getLevel: function () { return songLevel; },
+    getContext: ensureContext,
+    getAnalyser: function () { return songAnalyser; },
+    getMasterBus: function () { ensureContext(); return masterBus; },
+    getAudioStream: function () { ensureContext(); return recDest ? recDest.stream : null; }
   };
 })();

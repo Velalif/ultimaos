@@ -7,7 +7,76 @@
   window.Ultima = window.Ultima || {};
 
   var STORAGE_KEY = "ultimaos_fs_v1";
-  var FOLDERS = ["Desktop", "Documents", "Pictures", "Music", "Projects", "Recycle Bin"];
+  var FOLDERS_KEY = "ultimaos_folders_v1";
+  var DEFAULT_FOLDERS = ["Desktop", "Documents", "Pictures", "Music", "Projects", "Recycle Bin"];
+  var customLocalFolders = loadLocalFolders();
+
+  function loadLocalFolders() {
+    try {
+      var raw = localStorage.getItem(FOLDERS_KEY);
+      if (raw) {
+        var parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          return parsed.filter(function (s) {
+            return typeof s === "string" && s.trim() && s.toLowerCase() !== "recycle bin";
+          });
+        }
+      }
+    } catch (e) {}
+    return [];
+  }
+
+  function saveLocalFolders() {
+    try { localStorage.setItem(FOLDERS_KEY, JSON.stringify(customLocalFolders)); } catch (e) {}
+  }
+
+  function getFolders() {
+    if (isDriveMode() && window.Ultima.Drive.getFolders) {
+      return window.Ultima.Drive.getFolders();
+    }
+    var list = DEFAULT_FOLDERS.slice();
+    var binIdx = list.indexOf("Recycle Bin");
+    customLocalFolders.forEach(function (cf) {
+      if (list.some(function (f) { return f.toLowerCase() === cf.toLowerCase(); })) return;
+      if (binIdx !== -1) {
+        list.splice(binIdx, 0, cf);
+        binIdx++;
+      } else {
+        list.push(cf);
+      }
+    });
+    return list;
+  }
+
+  function sanitizeFolderName(raw) {
+    var clean = String(raw || "").trim();
+    if (!clean) return { error: "Please enter a folder name." };
+    if (/[\\\/]/.test(clean) || clean === "." || clean === "..") {
+      return { error: "Folder name cannot contain slashes or '..'." };
+    }
+    if (clean.length > 48) return { error: "Folder name is too long (max 48 characters)." };
+    var existing = getFolders();
+    if (existing.some(function (f) { return f.toLowerCase() === clean.toLowerCase(); })) {
+      return { error: "A folder named '" + clean + "' already exists." };
+    }
+    return { name: clean };
+  }
+
+  function createFolderAsync(rawName) {
+    var check = sanitizeFolderName(rawName);
+    if (check.error) return Promise.reject(new Error(check.error));
+    var cleanName = check.name;
+    if (isDriveMode() && window.Ultima.Drive.createSubfolder) {
+      return window.Ultima.Drive.createSubfolder(cleanName).then(function (created) {
+        emitChange();
+        return created;
+      });
+    }
+    customLocalFolders.push(cleanName);
+    saveLocalFolders();
+    emitChange();
+    return Promise.resolve(cleanName);
+  }
 
   function uid() {
     return "f_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 7);
@@ -121,15 +190,11 @@
   }
 
   var WELCOME_TEXT =
-    "Welcome to UltimaOS (Sunflower v2)!\n\n" +
-    "What's new in v2:\n" +
-    "  1. Real Google Drive Sandbox (Settings -> Google Drive)!\n" +
-    "     Files live inside your own UltimaOS/ folder using drive.file scope.\n" +
-    "  2. Drag ANY window edge or corner to resize windows!\n" +
-    "  3. SunNotes now has a File menu (New / Open / Save / Save As).\n" +
-    "  4. SunPaint now defaults to crisp Hard Pixel lines + real animated .GIF export!\n\n" +
-    "Tip: Built-in default wallpapers are always safely kept in Settings -> Appearance,\n" +
-    "so feel free to try 'Set as Wallpaper' on any drawing in SunView!\n";
+    "Welcome to UltimaOS!\n" +
+    "This was coded with AI, but there's no AI in the site itself.\n\n" +
+    "This is a goofball project I'm asking Google Antigravity to help me code. It's intended to allow me to have \"my workspace\" be the same between different devices.\n\n" +
+    "You can see some default items that Antigravity generated, but how my files are saved is like... if you click Start>Settings & Boot Lab, then click the Google Drive tab, I have an OAuth thing. This lets me save files to my Google Drive, but. I don't really have any immediate plans to make the OAuth thing public, so. If you understand how OAuth works, feel free to use that feature, otherwise just treat this as a goofy lil fake OS you can poke at. It should save stuff in your browser cache or something I think? But if you switch to a different device, the files you made on a previous device won't show up, just the default ones.\n\n" +
+    "Uhhhh anyway, there's a Desktop/Mobile toggle so you can see what it looks like on other devices.\n";
 
   function makeWallpaperPng(kind) {
     var c = document.createElement("canvas");
@@ -390,7 +455,8 @@
   }
 
   function writeLocal(folder, name, type, content, existingId) {
-    var targetFolder = FOLDERS.indexOf(folder) !== -1 ? folder : "Documents";
+    var validFolders = getFolders();
+    var targetFolder = validFolders.indexOf(folder) !== -1 ? folder : "Documents";
     var cleanName = String(name || "Untitled").trim() || "Untitled";
     if (existingId) {
       var ex = files.find(function (f) { return f.id === existingId; });
@@ -504,7 +570,8 @@
   }
 
   function writeAsync(folder, name, type, content, existingId) {
-    var targetFolder = FOLDERS.indexOf(folder) !== -1 ? folder : "Documents";
+    var validFolders = getFolders();
+    var targetFolder = validFolders.indexOf(folder) !== -1 ? folder : "Documents";
     var cleanName = String(name || "Untitled").trim() || "Untitled";
     if (!isDriveMode()) {
       return Promise.resolve(writeLocal(targetFolder, cleanName, type, content, existingId));
@@ -555,7 +622,8 @@
     if (!isDriveMode()) return Promise.resolve(restoreLocal(id));
     var item = files.find(function (f) { return f.id === id; });
     if (!item || !item.driveId || item.folder !== "Recycle Bin") return Promise.resolve(false);
-    var dest = item.originalFolder && FOLDERS.indexOf(item.originalFolder) !== -1 ? item.originalFolder : "Documents";
+    var validFolders = getFolders();
+    var dest = item.originalFolder && validFolders.indexOf(item.originalFolder) !== -1 ? item.originalFolder : "Documents";
     return window.Ultima.Drive.moveFile(item.driveId, "Recycle Bin", dest, {
       ultimaType: item.type || "text",
       originalFolder: ""
@@ -587,10 +655,18 @@
     if (!isDriveMode()) {
       return Promise.reject(new Error("Connect Google Drive first."));
     }
+    var localFolders = loadLocalFolders();
     var localList = readLocalRaw() || [];
     var uploaded = 0;
     var skipped = 0;
     var chain = Promise.resolve();
+    localFolders.forEach(function (cf) {
+      chain = chain.then(function () {
+        if (window.Ultima.Drive.createSubfolder) {
+          return window.Ultima.Drive.createSubfolder(cf).catch(function () {});
+        }
+      });
+    });
     localList.forEach(function (lf) {
       if (lf.folder === "Recycle Bin") { skipped++; return; }
       var exists = files.some(function (rf) {
@@ -646,7 +722,9 @@
   loadLocal();
 
   window.Ultima.FS = {
-    FOLDERS: FOLDERS,
+    FOLDERS: DEFAULT_FOLDERS,
+    getFolders: getFolders,
+    createFolderAsync: createFolderAsync,
     getBackendMode: function () { return isDriveMode() ? "drive" : "local"; },
     list: function (folder) {
       return files

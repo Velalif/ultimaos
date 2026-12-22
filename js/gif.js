@@ -50,12 +50,13 @@
 
   var GLOBAL_PALETTE = buildPalette();
 
-  function nearestColorIndex(r, g, b, cache) {
-    var key = (r << 16) | (g << 8) | b;
+  function nearestColorIndex(r, g, b, cache, maxIdx) {
+    var limit = maxIdx || 256;
+    var key = ((r << 16) | (g << 8) | b) + (limit << 24);
     if (cache.has(key)) return cache.get(key);
     var bestIdx = 0;
     var bestDist = Infinity;
-    for (var i = 0; i < 256; i++) {
+    for (var i = 0; i < limit; i++) {
       var p = GLOBAL_PALETTE[i];
       var dr = r - p[0];
       var dg = g - p[1];
@@ -153,10 +154,12 @@
     return out;
   }
 
-  function encodeFramesToBlob(canvases, fps) {
+  function encodeFramesToBlob(canvases, fps, options) {
     if (!canvases || !canvases.length) {
       throw new Error("No frames to encode.");
     }
+    var transparent = !!(options && options.transparent);
+    var maxPalIdx = transparent ? 255 : 256;
     var width = canvases[0].width;
     var height = canvases[0].height;
     var delayCs = Math.max(2, Math.round(100 / (Number(fps) || 6)));
@@ -169,7 +172,7 @@
     // Logical Screen Descriptor
     writeU16(bytes, width);
     writeU16(bytes, height);
-    bytes.push(0xf7, 0x0b, 0x00); // Global Color Table (256 colors), bg=white(#11), aspect=0
+    bytes.push(0xf7, transparent ? 0xff : 0x0b, 0x00); // Global Color Table (256 colors), bg=transparent(255) or white(11), aspect=0
 
     // Global Color Table (768 bytes)
     for (var p = 0; p < 256; p++) {
@@ -192,16 +195,22 @@
         var o = i * 4;
         var a = imgData[o + 3];
         if (a < 128) {
-          indices[i] = 11; // white fallback for transparency
+          indices[i] = transparent ? 255 : 11; // reserve 255 for transparent GIFs
         } else {
-          indices[i] = nearestColorIndex(imgData[o], imgData[o + 1], imgData[o + 2], cache);
+          indices[i] = nearestColorIndex(imgData[o], imgData[o + 1], imgData[o + 2], cache, maxPalIdx);
         }
       }
 
       // Graphic Control Extension
-      bytes.push(0x21, 0xf9, 0x04, 0x00);
-      writeU16(bytes, delayCs);
-      bytes.push(0x00, 0x00);
+      if (transparent) {
+        bytes.push(0x21, 0xf9, 0x04, 0x09); // Disposal=2 (restore to bg) + transparent flag
+        writeU16(bytes, delayCs);
+        bytes.push(0xff, 0x00);
+      } else {
+        bytes.push(0x21, 0xf9, 0x04, 0x00);
+        writeU16(bytes, delayCs);
+        bytes.push(0x00, 0x00);
+      }
 
       // Image Descriptor
       bytes.push(0x2c);

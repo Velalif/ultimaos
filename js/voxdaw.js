@@ -48,13 +48,19 @@
     var node = document.createElement(tag);
     if (attrs) {
       Object.keys(attrs).forEach(function (k) {
-        if (k === "class") node.className = attrs[k];
-        else if (k === "html") node.innerHTML = attrs[k];
-        else if (k === "text") node.textContent = attrs[k];
-        else if (k.indexOf("on") === 0 && typeof attrs[k] === "function") {
-          node.addEventListener(k.slice(2).toLowerCase(), attrs[k]);
+        var val = attrs[k];
+        if (val == null || val === false) return;
+        if (k === "class") node.className = val;
+        else if (k === "html") node.innerHTML = val;
+        else if (k === "text") node.textContent = val;
+        else if (k.indexOf("on") === 0 && typeof val === "function") {
+          node.addEventListener(k.slice(2).toLowerCase(), val);
+        } else if (val === true) {
+          node.setAttribute(k, "");
+          if (k in node) node[k] = true;
         } else {
-          node.setAttribute(k, attrs[k]);
+          node.setAttribute(k, val);
+          if (k === "selected" || k === "disabled" || k === "checked") node[k] = true;
         }
       });
     }
@@ -74,6 +80,24 @@
 
   function midiToFreq(m) {
     return 440 * Math.pow(2, (m - 69) / 12);
+  }
+
+  function formatTime(totalSec) {
+    var safe = Math.max(0, Number(totalSec) || 0);
+    var totalMs = Math.round(safe * 1000);
+    var mins = Math.floor(totalMs / 60000);
+    var secs = Math.floor((totalMs % 60000) / 1000);
+    var ms = totalMs % 1000;
+    return mins + ":" + String(secs).padStart(2, "0") + "." + String(ms).padStart(3, "0");
+  }
+
+  function formatTimeShort(totalSec) {
+    var safe = Math.max(0, Number(totalSec) || 0);
+    var tenths = Math.round(safe * 10);
+    var mins = Math.floor(tenths / 600);
+    var secs = Math.floor((tenths % 600) / 10);
+    var d = tenths % 10;
+    return mins + ":" + String(secs).padStart(2, "0") + "." + d;
   }
 
   function midiToName(m) {
@@ -509,6 +533,7 @@
     var selectedNoteId = null;
     var defaultLen = 2;
     var defaultLyric = "la";
+    var editMode = "draw"; // "draw" | "erase"
     var looping = true;
     var followPlayhead = true;
     var playing = false;
@@ -520,15 +545,27 @@
     var STEP_W = 26;
     var ROW_H = 22;
 
+    var sharedCtx = false;
     function ensureAudioCtx() {
       if (!liveCtx) {
-        var AC = window.AudioContext || window.webkitAudioContext;
-        if (!AC) return null;
-        liveCtx = new AC();
+        if (window.Ultima.Sound && typeof window.Ultima.Sound.getContext === "function") {
+          liveCtx = window.Ultima.Sound.getContext();
+          sharedCtx = !!liveCtx;
+        }
+        if (!liveCtx) {
+          var AC = window.AudioContext || window.webkitAudioContext;
+          if (!AC) return null;
+          liveCtx = new AC();
+          sharedCtx = false;
+        }
         liveNoise = createNoiseBuffer(liveCtx, 0.35);
       }
       if (liveCtx.state === "suspended") liveCtx.resume().catch(function () {});
       return liveCtx;
+    }
+
+    function getAudioOut(ac) {
+      return (window.Ultima.Sound && typeof window.Ultima.Sound.getMasterBus === "function" && window.Ultima.Sound.getMasterBus()) || ac.destination;
     }
 
     function getActiveTrack() {
@@ -549,7 +586,19 @@
       var ac = ensureAudioCtx();
       if (!ac) return;
       var stepSec = 60 / (project.bpm || 120) / 4;
-      scheduleNote(ac, ac.destination, liveNoise, track, note, ac.currentTime, Math.max(0.16, note.len * stepSec), voicebank);
+      scheduleNote(ac, getAudioOut(ac), liveNoise, track, note, ac.currentTime, Math.max(0.16, note.len * stepSec), voicebank);
+    }
+
+    function getStepSec() {
+      return 60 / (project.bpm || 120) / 4;
+    }
+
+    function updateTimeReadout(stepOverride) {
+      if (!timeReadoutEl) return;
+      var stepSec = getStepSec();
+      var totalSec = getTotalSteps() * stepSec;
+      var curStep = stepOverride != null ? stepOverride : (playing ? playheadStep : 0);
+      timeReadoutEl.textContent = formatTime(curStep * stepSec) + " / " + formatTime(totalSec);
     }
 
     function stopPlayback() {
@@ -560,6 +609,7 @@
       }
       btnPlay.innerHTML = "&#9654; Play";
       playheadEl.classList.add("hidden");
+      updateTimeReadout(0);
     }
 
     function startPlayback() {
@@ -583,6 +633,7 @@
           else { stopPlayback(); return; }
         }
         playheadEl.style.left = (playheadStep * STEP_W) + "px";
+        updateTimeReadout(playheadStep);
         if (followPlayhead) {
           var playX = playheadStep * STEP_W;
           var visibleW = Math.max(120, rollScroll.clientWidth - 56);
@@ -597,7 +648,7 @@
           if (!isTrackAudible(tr)) return;
           tr.notes.forEach(function (n) {
             if (n.step === playheadStep) {
-              scheduleNote(ac, ac.destination, liveNoise, tr, n, now, n.len * stepSec, voicebank);
+              scheduleNote(ac, getAudioOut(ac), liveNoise, tr, n, now, n.len * stepSec, voicebank);
             }
           });
         });
@@ -654,21 +705,36 @@
       onChange: function () {
         project.bpm = Math.max(60, Math.min(200, Math.round(Number(bpmInput.value) || 120)));
         bpmInput.value = String(project.bpm);
+        updateTimeReadout();
+        renderRoll();
         if (playing) startPlayback();
       }
     });
 
-    var barsSelect = el("select", {
-      class: "ui-select",
-      onChange: function () {
-        project.bars = Number(barsSelect.value) || 4;
-        renderRoll();
-      }
-    }, [
-      el("option", { value: "2", text: "2 bars" }),
-      el("option", { value: "4", text: "4 bars", selected: "selected" }),
-      el("option", { value: "8", text: "8 bars" })
-    ]);
+    function setBars(val) {
+      var clamped = Math.max(1, Math.min(64, Math.round(Number(val) || 4)));
+      project.bars = clamped;
+      barsInput.value = String(clamped);
+      updateTimeReadout();
+      renderRoll();
+    }
+
+    var barsInput = el("input", {
+      type: "number",
+      class: "ui-input",
+      min: "1",
+      max: "64",
+      value: String(project.bars),
+      style: "width:50px;",
+      title: "Custom song length (1 to 64 bars)",
+      onChange: function () { setBars(barsInput.value); }
+    });
+
+    var timeReadoutEl = el("span", {
+      class: "vox-time-readout",
+      text: "0:00.000 / 0:08.000",
+      title: "Current position / Total song duration"
+    });
 
     var btnSaveVox = el("button", {
       type: "button",
@@ -679,7 +745,9 @@
         if (!/\.vox$/i.test(fname)) fname += ".vox";
         titleInput.value = fname;
         project.title = fname;
-        window.Ultima.FS.writeAsync("Projects", fname, "text", JSON.stringify(project, null, 2), activeFileId)
+        var existing = activeFileId ? window.Ultima.FS.read(activeFileId) : null;
+        var targetId = (existing && existing.name.toLowerCase() === fname.toLowerCase()) ? activeFileId : null;
+        window.Ultima.FS.writeAsync("Projects", fname, "text", JSON.stringify(project, null, 2), targetId)
           .then(function (saved) {
             activeFileId = saved.id;
             window.Ultima.Sound.save();
@@ -749,19 +817,25 @@
       btnFollow,
       el("span", { text: "BPM:", style: "font-size:11px;font-weight:700;" }),
       bpmInput,
-      barsSelect,
+      el("span", { text: "Bars:", style: "font-size:11px;font-weight:700;" }),
+      el("button", { type: "button", class: "ui-btn", text: "−", style: "padding:4px 7px;", onClick: function () { setBars(project.bars - 1); } }),
+      barsInput,
+      el("button", { type: "button", class: "ui-btn", text: "+", style: "padding:4px 7px;", onClick: function () { setBars(project.bars + 1); } }),
+      timeReadoutEl,
       el("button", {
         type: "button",
         class: "ui-btn",
         text: "Demo",
         onClick: function () {
           stopPlayback();
+          activeFileId = null;
           project = createDemoProject();
           activeTrackId = project.tracks[0].id;
           selectedNoteId = null;
           titleInput.value = project.title;
           bpmInput.value = String(project.bpm);
-          barsSelect.value = String(project.bars);
+          barsInput.value = String(project.bars);
+          updateTimeReadout(0);
           renderTracks();
           renderRoll();
           window.Ultima.Sound.click();
@@ -872,17 +946,39 @@
       }
     });
 
+    var btnModeDraw = el("button", {
+      type: "button",
+      class: "ui-btn active",
+      html: "&#9998; Draw",
+      title: "Click empty grid cells to add notes",
+      onClick: function () {
+        editMode = "draw";
+        btnModeDraw.classList.add("active");
+        btnModeErase.classList.remove("active");
+        window.Ultima.Sound.click();
+      }
+    });
+
+    var btnModeErase = el("button", {
+      type: "button",
+      class: "ui-btn",
+      html: "&#9003; Erase",
+      title: "Tap/click any note to erase it",
+      onClick: function () {
+        editMode = "erase";
+        btnModeErase.classList.add("active");
+        btnModeDraw.classList.remove("active");
+        window.Ultima.Sound.click();
+      }
+    });
+
     var subBar = el("div", { class: "vox-subbar" }, [
+      btnModeDraw,
+      btnModeErase,
       el("span", { text: "Lyric:", style: "font-weight:700;font-size:11px;" }),
       lyricInput,
       el("span", { text: "Len:", style: "font-weight:700;font-size:11px;" }),
       lenSelect,
-      el("button", {
-        type: "button",
-        class: "ui-btn ui-btn-danger",
-        text: "Del Note",
-        onClick: function () { deleteSelectedNote(); }
-      }),
       el("button", {
         type: "button",
         class: "ui-btn",
@@ -916,12 +1012,11 @@
     ]);
     var tracksSidebar = el("div", { class: "vox-sidebar" }, [
       el("div", { class: "vox-sidebar-head", text: "Tracks" }),
-      tracksList,
       el("div", { class: "vox-add-row" }, [
         addTypeSelect,
         el("button", {
           type: "button",
-          class: "ui-btn",
+          class: "ui-btn ui-btn-primary",
           text: "+ Add",
           onClick: function () {
             var tType = addTypeSelect.value;
@@ -943,7 +1038,8 @@
             window.Ultima.Sound.click();
           }
         })
-      ])
+      ]),
+      tracksList
     ]);
 
     function renderTracks() {
@@ -1054,15 +1150,21 @@
       gridInner.style.width = gridW + "px";
       gridInner.style.height = (gridH + 22) + "px";
 
-      // Measure ruler
+      // Measure ruler with live timestamps (Bar N • M:SS.d)
       var ruler = el("div", { class: "vox-ruler" });
+      var barSec = getStepSec() * 16;
       for (var b = 0; b < (project.bars || 4); b++) {
         ruler.appendChild(el("div", {
           class: "vox-ruler-bar",
           style: "left:" + (b * 16 * STEP_W) + "px;width:" + (16 * STEP_W) + "px;",
-          text: "Bar " + (b + 1)
+          text: "Bar " + (b + 1) + " • " + formatTimeShort(b * barSec)
         }));
       }
+      ruler.appendChild(el("div", {
+        class: "vox-ruler-end",
+        style: "right:6px;",
+        text: "End " + formatTime(getTotalSteps() * getStepSec())
+      }));
       gridInner.appendChild(ruler);
 
       // Grid surface
@@ -1114,6 +1216,13 @@
           text: tr.type === "vocal" ? (n.lyric || "la") : "",
           onClick: function (e) {
             e.stopPropagation();
+            if (editMode === "erase") {
+              tr.notes = tr.notes.filter(function (x) { return x.id !== n.id; });
+              if (selectedNoteId === n.id) selectedNoteId = null;
+              renderRoll();
+              window.Ultima.Sound.close();
+              return;
+            }
             selectedNoteId = n.id;
             if (tr.type === "vocal") lyricInput.value = n.lyric || "la";
             previewNote(tr, n);
@@ -1153,6 +1262,7 @@
       });
 
       surface.addEventListener("click", function (e) {
+        if (editMode === "erase") return;
         var rect = surface.getBoundingClientRect();
         var step = Math.floor((e.clientX - rect.left) / STEP_W);
         var rIdx = Math.floor((e.clientY - rect.top) / ROW_H);
@@ -1190,7 +1300,8 @@
         selectedNoteId = null;
         titleInput.value = project.title || f.name;
         bpmInput.value = String(project.bpm || 120);
-        barsSelect.value = String(project.bars || 4);
+        barsInput.value = String(project.bars || 4);
+        updateTimeReadout(0);
         renderTracks();
         renderRoll();
         window.Ultima.OS.toast("Opened " + f.name);
@@ -1215,12 +1326,13 @@
         subBar,
         el("div", { class: "vox-main" }, [tracksSidebar, rollScroll]),
         el("div", { class: "app-statusbar" }, [
-          el("span", { text: "Click grid to add note • Right-click or Del to remove • Drag note edge to stretch" }),
-          el("span", { text: "VoxDAW Synth v1" })
+          el("span", { text: "Draw mode adds notes • Erase mode removes notes • Drag note edge to stretch" }),
+          el("span", { text: "VoxDAW Synth v2" })
         ])
       ])
     );
 
+    updateTimeReadout(0);
     renderTracks();
     renderRoll();
     if (activeFileId) loadProjectFile(activeFileId);
@@ -1228,16 +1340,17 @@
     return function () {
       stopPlayback();
       document.removeEventListener("keydown", onKeyDown);
-      if (liveCtx) {
+      if (liveCtx && !sharedCtx) {
         try { liveCtx.close(); } catch (e) {}
-        liveCtx = null;
       }
+      liveCtx = null;
     };
   }
 
   window.Ultima.VoxDAW = {
     render: render,
     encodeAudioBufferToWav: encodeAudioBufferToWav,
-    midiToFreq: midiToFreq
+    midiToFreq: midiToFreq,
+    formatTime: formatTime
   };
 })();

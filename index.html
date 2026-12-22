@@ -4,9 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="theme-color" content="#f5b82e" />
-  <title>UltimaOS v2</title>
+  <title>UltimaOS v3</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 200'%3E%3Cpolygon points='100,18 117,62 162,48 138,90 182,100 138,110 162,152 117,138 100,182 83,138 38,152 62,110 18,100 62,90 38,48 83,62' fill='%23f7c948' stroke='%232d1b0b' stroke-width='6'/%3E%3Ccircle cx='100' cy='100' r='26' fill='%235c3818' stroke='%232d1b0b' stroke-width='6'/%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="css/styles.css" />
+  <link rel="stylesheet" href="css/styles.css?v=3.5" />
   <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
 <body class="mode-xp wallpaper-sunny-meadow">
@@ -34,13 +34,17 @@
       <button id="standby-sound-toggle" class="power-pill-btn" type="button" title="Toggle boot &amp; UI sounds">
         &#128266; Sound ON
       </button>
+      <p class="power-disclaimer">
+        Sunflower Corporation &bull; SunSoft Web OS<br />
+        <span>Note: AI tools were used to help design &amp; code this site. View "Welcome to UltimaOS.txt" for more information.</span>
+      </p>
     </div>
 
     <div id="boot-card" class="boot-card">
       <div id="boot-logo-stage" class="boot-logo-stage" aria-hidden="true"></div>
       <div class="boot-wordmark">
         <span class="boot-title">Ultima<span class="boot-title-accent">OS</span></span>
-        <span class="boot-subtitle">Sunflower Edition &bull; Prototype v2</span>
+        <span class="boot-subtitle">Sunflower Corporation &bull; Prototype v3</span>
       </div>
       <div class="boot-progress-wrap">
         <div class="boot-progress-track">
@@ -57,7 +61,7 @@
         </button>
       </div>
     </div>
-    <div class="boot-footer">Sandboxed to <code>UltimaOS/</code> &bull; Prototype v2</div>
+    <div class="boot-footer">Sandboxed to <code>UltimaOS/</code> &bull; SunSoft Prototype v3</div>
   </div>
 
   <!-- ===================== XP DESKTOP SHELL ===================== -->
@@ -79,6 +83,9 @@
       </div>
       <div class="start-menu-body">
         <div class="start-menu-left">
+          <div class="start-search-wrap">
+            <input id="start-search-input" class="start-search-input" type="search" placeholder="Search apps &amp; files..." autocomplete="off" />
+          </div>
           <div class="start-section-label">Programs</div>
           <div id="start-apps-list" class="start-apps-list"></div>
           <div class="start-divider"></div>
@@ -96,7 +103,7 @@
           <button class="start-place" data-folder="Recycle Bin" type="button"><span>&#128465;</span> Recycle Bin</button>
           <div class="start-divider-right"></div>
           <button id="start-open-settings" class="start-place" type="button"><span>&#9881;</span> Settings &amp; Boot Lab</button>
-          <button id="start-switch-dsi" class="start-place" type="button"><span>&#127918;</span> Switch to DSi Mode</button>
+          <button id="start-switch-dsi" class="start-place" type="button"><span>&#128241;</span> Switch to Mobile Mode</button>
         </div>
       </div>
       <div class="start-menu-footer">
@@ -122,8 +129,8 @@
         <button id="tray-sandbox" class="tray-badge is-local" type="button" title="Click to manage Google Drive sandbox connection">
           <span class="tray-dot"></span> <span id="tray-sandbox-label">Local Mode</span>
         </button>
-        <button id="tray-mode-toggle" class="tray-btn" type="button" title="Switch between XP Desktop and DSi Handheld mode">
-          DSi
+        <button id="tray-mode-toggle" class="tray-btn" type="button" title="Switch between Desktop and Mobile layout">
+          Mobile
         </button>
         <button id="tray-sound-toggle" class="tray-btn" type="button" title="Toggle UI Sounds">
           &#128266;
@@ -133,8 +140,8 @@
     </div>
   </div>
 
-  <!-- ===================== DSi HANDHELD SHELL ===================== -->
-  <div id="dsi-shell" class="dsi-shell" aria-label="UltimaOS DSi Menu">
+  <!-- ===================== MOBILE HANDHELD SHELL ===================== -->
+  <div id="dsi-shell" class="dsi-shell" aria-label="UltimaOS Mobile Menu">
     <div class="dsi-device">
       <!-- Top Screen -->
       <div id="dsi-top-screen" class="dsi-screen dsi-top-screen">
@@ -146,7 +153,7 @@
           <div class="dsi-status-right">
             <button id="dsi-drive-btn" class="dsi-mini-btn dsi-drive-btn" type="button" title="Manage Google Drive sandbox">Local</button>
             <button id="dsi-sound-toggle" class="dsi-mini-btn" type="button" title="Toggle sound">&#128266;</button>
-            <button id="dsi-mode-toggle" class="dsi-mini-btn" type="button" title="Switch to XP Desktop mode">XP</button>
+            <button id="dsi-mode-toggle" class="dsi-mini-btn" type="button" title="Switch to Desktop mode">Desktop</button>
             <span id="dsi-clock" class="dsi-status-clock">12:00</span>
           </div>
         </div>
@@ -165,7 +172,7 @@
         </div>
 
         <div class="dsi-top-footer">
-          <span class="dsi-sandbox-note">&#128274; Sandboxed to UltimaOS/ &bull; Sunflower Edition</span>
+          <span class="dsi-sandbox-note">&#128274; Sandboxed to UltimaOS/ &bull; Sunflower Corporation</span>
         </div>
       </div>
 
@@ -176,7 +183,7 @@
 
       <!-- Bottom Touch Screen -->
       <div id="dsi-bottom-screen" class="dsi-screen dsi-bottom-screen">
-        <div id="dsi-tile-grid" class="dsi-tile-grid" role="grid" aria-label="DSi Apps"></div>
+        <div id="dsi-tile-grid" class="dsi-tile-grid" role="grid" aria-label="Mobile Apps"></div>
         <div class="dsi-bottom-bar">
           <button id="dsi-boot-btn" class="dsi-bar-btn" type="button">&#9211; Power</button>
           <div class="dsi-bar-label">UltimaOS Menu</div>
@@ -193,7 +200,7 @@
           <span id="dsi-modal-icon" class="dsi-modal-icon"></span>
           <span id="dsi-modal-title" class="dsi-modal-title">App</span>
         </div>
-        <button id="dsi-modal-xp-btn" class="dsi-mini-btn" type="button" title="Switch to XP Desktop">XP</button>
+        <button id="dsi-modal-xp-btn" class="dsi-mini-btn" type="button" title="Switch to Desktop mode">Desktop</button>
       </div>
       <div id="dsi-modal-body" class="dsi-modal-body"></div>
     </div>
@@ -203,14 +210,17 @@
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
   <!-- Classic defer scripts (no ES modules) -->
-  <script defer src="js/sound.js"></script>
-  <script defer src="js/logo.js"></script>
-  <script defer src="js/gif.js"></script>
-  <script defer src="js/drive.js"></script>
-  <script defer src="js/fs.js"></script>
-  <script defer src="js/voxdaw.js"></script>
-  <script defer src="js/games.js"></script>
-  <script defer src="js/apps.js"></script>
-  <script defer src="js/os.js"></script>
+  <script defer src="js/sound.js?v=3.5"></script>
+  <script defer src="js/logo.js?v=3.5"></script>
+  <script defer src="js/gif.js?v=3.5"></script>
+  <script defer src="js/drive.js?v=3.5"></script>
+  <script defer src="js/fs.js?v=3.5"></script>
+  <script defer src="js/voxdaw.js?v=3.5"></script>
+  <script defer src="js/games.js?v=3.5"></script>
+  <script defer src="js/ssmm.js?v=3.5"></script>
+  <script defer src="js/meadow3d.js?v=3.5"></script>
+  <script defer src="js/sunscreen.js?v=3.5"></script>
+  <script defer src="js/apps.js?v=3.5"></script>
+  <script defer src="js/os.js?v=3.5"></script>
 </body>
 </html>

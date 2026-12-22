@@ -9,8 +9,9 @@
 
   var SCOPE = "https://www.googleapis.com/auth/drive.file";
   var ROOT_FOLDER_NAME = "UltimaOS";
-  var SUBFOLDERS = ["Desktop", "Documents", "Pictures", "Music", "Projects", "Recycle Bin"];
+  var DEFAULT_SUBFOLDERS = ["Desktop", "Documents", "Pictures", "Music", "Projects", "Recycle Bin"];
   var CLIENT_ID_KEY = "ultimaos_drive_client_id_v2";
+  var SESSION_KEY = "ultimaos_drive_session_v1";
   var API_BASE = "https://www.googleapis.com/drive/v3";
   var UPLOAD_BASE = "https://www.googleapis.com/upload/drive/v3";
 
@@ -20,7 +21,160 @@
   var userInfo = { email: "", displayName: "" };
   var rootFolderId = null;
   var folderIds = {};
+  var folderNames = DEFAULT_SUBFOLDERS.slice();
   var gsiLoadingPromise = null;
+  var refreshTimer = null;
+  var refreshInFlight = null;
+
+  function saveSession() {
+    try {
+      localStorage.setItem(SESSION_KEY, JSON.stringify({
+        accessToken: accessToken,
+        tokenExpiry: tokenExpiry,
+        userInfo: userInfo,
+        rootFolderId: rootFolderId,
+        folderIds: folderIds,
+        folderNames: folderNames
+      }));
+    } catch (e) {}
+  }
+
+  function clearSession() {
+    if (refreshTimer) {
+      clearTimeout(refreshTimer);
+      refreshTimer = null;
+    }
+    try { localStorage.removeItem(SESSION_KEY); } catch (e) {}
+  }
+
+  function scheduleRefresh() {
+    if (refreshTimer) {
+      clearTimeout(refreshTimer);
+      refreshTimer = null;
+    }
+    if (!connected || !tokenExpiry) return;
+    var delay = Math.max(15000, tokenExpiry - Date.now() - 5 * 60 * 1000);
+    refreshTimer = setTimeout(function () {
+      refreshTimer = null;
+      if (connected) silentRefresh().catch(function () {});
+    }, delay);
+  }
+
+  function silentRefresh() {
+    if (refreshInFlight) return refreshInFlight;
+    var cid = getSavedClientId();
+    if (!isSupportedOrigin() || !cid) {
+      return Promise.reject(new Error("Drive session paused — reconnect in Settings -> Google Drive."));
+    }
+    refreshInFlight = ensureGsiLoaded().then(function () {
+      return new Promise(function (resolve, reject) {
+        var settled = false;
+        function finishOk(tok) {
+          if (settled) return;
+          settled = true;
+          resolve(tok);
+        }
+        function finishErr(err) {
+          if (settled) return;
+          settled = true;
+          reject(err);
+        }
+        var timer = setTimeout(function () {
+          finishErr(new Error("Silent Drive token refresh timed out."));
+        }, 12000);
+        try {
+          var tc = window.google.accounts.oauth2.initTokenClient({
+            client_id: cid,
+            scope: SCOPE,
+            hint: (userInfo && userInfo.email) || undefined,
+            callback: function (resp) {
+              clearTimeout(timer);
+              if (!resp || resp.error || !resp.access_token) {
+                finishErr(new Error((resp && (resp.error_description || resp.error)) || "Drive refresh needs sign-in."));
+                return;
+              }
+              accessToken = resp.access_token;
+              tokenExpiry = Date.now() + Math.max(60, Number(resp.expires_in) || 3500) * 1000;
+              connected = true;
+              saveSession();
+              scheduleRefresh();
+              emitDriveChange();
+              finishOk(accessToken);
+            },
+            error_callback: function (err) {
+              clearTimeout(timer);
+              finishErr(new Error((err && err.message) || "Silent Drive refresh was blocked."));
+            }
+          });
+          tc.requestAccessToken({ prompt: "" });
+        } catch (e) {
+          clearTimeout(timer);
+          finishErr(e);
+        }
+      });
+    }).then(function (tok) {
+      refreshInFlight = null;
+      return tok;
+    }, function (err) {
+      refreshInFlight = null;
+      throw err;
+    });
+    return refreshInFlight;
+  }
+
+  function restoreSession() {
+    var raw = null;
+    try { raw = localStorage.getItem(SESSION_KEY); } catch (e) {}
+    if (!raw) return false;
+    var restored = false;
+    try {
+      var saved = JSON.parse(raw);
+      if (!saved || !saved.accessToken || !saved.rootFolderId) return false;
+      if (saved.tokenExpiry && saved.tokenExpiry > Date.now() + 30000) {
+        accessToken = saved.accessToken;
+        tokenExpiry = saved.tokenExpiry;
+        userInfo = saved.userInfo || { email: "", displayName: "" };
+        rootFolderId = saved.rootFolderId;
+        folderIds = saved.folderIds || {};
+        folderNames = Array.isArray(saved.folderNames) && saved.folderNames.length
+          ? saved.folderNames.slice()
+          : DEFAULT_SUBFOLDERS.slice();
+        connected = true;
+        scheduleRefresh();
+        emitDriveChange();
+        restored = true;
+      } else if (saved.userInfo) {
+        // Remember user email hint for smoother one-click reconnect
+        userInfo = saved.userInfo;
+      }
+    } catch (e) {
+      return false;
+    }
+    if (restored && window.Ultima.FS && typeof window.Ultima.FS.syncFromDrive === "function") {
+      try {
+        Promise.resolve(window.Ultima.FS.syncFromDrive()).catch(function () {});
+      } catch (e) {}
+    }
+    return restored;
+  }
+
+  if (typeof document !== "undefined" && document.addEventListener) {
+    document.addEventListener("visibilitychange", function () {
+      if (document.visibilityState === "visible" && connected && tokenExpiry && Date.now() > tokenExpiry - 6 * 60 * 1000) {
+        silentRefresh().catch(function () {});
+      }
+    });
+  }
+
+  function registerFolderName(name) {
+    var clean = String(name || "").trim();
+    if (!clean) return;
+    var exists = folderNames.some(function (f) { return f.toLowerCase() === clean.toLowerCase(); });
+    if (exists) return;
+    var binIdx = folderNames.indexOf("Recycle Bin");
+    if (binIdx !== -1) folderNames.splice(binIdx, 0, clean);
+    else folderNames.push(clean);
+  }
 
   function emitDriveChange() {
     window.dispatchEvent(new CustomEvent("ultima:drive-change"));
@@ -80,23 +234,37 @@
     return gsiLoadingPromise;
   }
 
-  function authFetch(url, options) {
-    if (!accessToken) {
+  function authFetch(url, options, _retried) {
+    function doFetch() {
+      var opts = Object.assign({}, options || {});
+      opts.headers = Object.assign({ Authorization: "Bearer " + accessToken }, opts.headers || {});
+      return fetch(url, opts).then(function (res) {
+        if (res.status === 401 && !_retried) {
+          return silentRefresh().then(function () {
+            return authFetch(url, options, true);
+          }, function () {
+            if (window.Ultima.OS && window.Ultima.OS.toast) {
+              window.Ultima.OS.toast("Drive session paused — click Drive Sync in the taskbar to refresh (your open work is safe!).");
+            }
+            throw new Error("Drive session paused — click Drive Sync to refresh.");
+          });
+        }
+        return res;
+      });
+    }
+
+    if (!accessToken || (tokenExpiry && Date.now() > tokenExpiry - 15000)) {
+      if (!_retried && connected) {
+        return silentRefresh().then(doFetch, function () {
+          if (window.Ultima.OS && window.Ultima.OS.toast) {
+            window.Ultima.OS.toast("Drive session paused — click Drive Sync in the taskbar to refresh (your open work is safe!).");
+          }
+          throw new Error("Drive session paused — click Drive Sync to refresh.");
+        });
+      }
       return Promise.reject(new Error("Not signed into Google Drive."));
     }
-    if (tokenExpiry && Date.now() > tokenExpiry) {
-      disconnect();
-      return Promise.reject(new Error("Google Drive session expired. Please sign in again."));
-    }
-    var opts = options || {};
-    opts.headers = Object.assign({ Authorization: "Bearer " + accessToken }, opts.headers || {});
-    return fetch(url, opts).then(function (res) {
-      if (res.status === 401) {
-        disconnect();
-        throw new Error("Google Drive session expired. Please sign in again.");
-      }
-      return res;
-    });
+    return doFetch();
   }
 
   function escapeQueryVal(str) {
@@ -167,8 +335,9 @@
     return ensureFolder(ROOT_FOLDER_NAME, null).then(function (rootId) {
       rootFolderId = rootId;
       folderIds = {};
+      folderNames = DEFAULT_SUBFOLDERS.slice();
       var chain = Promise.resolve();
-      SUBFOLDERS.forEach(function (subName) {
+      DEFAULT_SUBFOLDERS.forEach(function (subName) {
         chain = chain.then(function () {
           return ensureFolder(subName, rootId).then(function (id) {
             folderIds[subName] = id;
@@ -176,8 +345,48 @@
         });
       });
       return chain.then(function () {
-        return { rootFolderId: rootFolderId, folderIds: Object.assign({}, folderIds) };
+        var q =
+          "'" + escapeQueryVal(rootId) + "' in parents" +
+          " and mimeType='application/vnd.google-apps.folder' and trashed=false";
+        var url = API_BASE + "/files?q=" + encodeURIComponent(q) + "&fields=files(id,name)&pageSize=100&spaces=drive";
+        return authFetch(url)
+          .then(function (res) { return res.ok ? res.json() : { files: [] }; })
+          .then(function (data) {
+            (data.files || []).forEach(function (f) {
+              if (!f || !f.name || !f.id) return;
+              registerFolderName(f.name);
+              folderIds[f.name] = f.id;
+            });
+            return { rootFolderId: rootFolderId, folderIds: Object.assign({}, folderIds), folders: folderNames.slice() };
+          })
+          .catch(function () {
+            return { rootFolderId: rootFolderId, folderIds: Object.assign({}, folderIds), folders: folderNames.slice() };
+          });
       });
+    });
+  }
+
+  function createSubfolder(name) {
+    if (!connected || !rootFolderId) {
+      return Promise.reject(new Error("Connect Google Drive first."));
+    }
+    var clean = String(name || "").trim();
+    if (!clean || /[\\\/]/.test(clean) || clean === ".." || clean.toLowerCase() === "recycle bin") {
+      return Promise.reject(new Error("Invalid folder name."));
+    }
+    var dup = folderNames.some(function (f) { return f.toLowerCase() === clean.toLowerCase(); });
+    if (dup && folderIds[clean]) {
+      return Promise.resolve(clean);
+    }
+    if (dup) {
+      return Promise.reject(new Error("Folder '" + clean + "' already exists."));
+    }
+    return ensureFolder(clean, rootFolderId).then(function (id) {
+      folderIds[clean] = id;
+      registerFolderName(clean);
+      emitDriveChange();
+      saveSession();
+      return clean;
     });
   }
 
@@ -247,12 +456,13 @@
 
   function connect(clientId) {
     if (!isSupportedOrigin()) {
-      return Promise.reject(new Error("Google Drive sign-in requires http://localhost:8080. Please launch via 'Start UltimaOS (v2).bat'!"));
+      return Promise.reject(new Error("Google Drive sign-in requires http://localhost:8080. Please launch via 'Start UltimaOS (v3).bat'!"));
     }
     var trimmed = String(clientId || getSavedClientId()).trim();
     if (!trimmed) {
       return Promise.reject(new Error("Please paste your Google OAuth Client ID first."));
     }
+    var prevClientId = getSavedClientId();
     saveClientId(trimmed);
 
     return ensureGsiLoaded().then(function () {
@@ -260,6 +470,7 @@
         var tokenClient = window.google.accounts.oauth2.initTokenClient({
           client_id: trimmed,
           scope: SCOPE,
+          hint: (userInfo && userInfo.email) || undefined,
           callback: function (resp) {
             if (!resp || resp.error) {
               reject(new Error((resp && (resp.error_description || resp.error)) || "Sign-in was cancelled."));
@@ -283,6 +494,8 @@
             Promise.all([userReq, ensureRootStructure()])
               .then(function () {
                 connected = true;
+                saveSession();
+                scheduleRefresh();
                 emitDriveChange();
                 resolve({
                   email: userInfo.email,
@@ -300,12 +513,15 @@
             reject(new Error((err && err.message) || "Google Sign-In popup closed or blocked."));
           }
         });
-        tokenClient.requestAccessToken({ prompt: "consent" });
+        tokenClient.requestAccessToken({
+          prompt: (prevClientId === trimmed && userInfo && userInfo.email) ? "" : "select_account"
+        });
       });
     });
   }
 
   function disconnect() {
+    clearSession();
     if (accessToken && window.google && window.google.accounts && window.google.accounts.oauth2) {
       try { window.google.accounts.oauth2.revoke(accessToken, function () {}); } catch (e) {}
     }
@@ -315,6 +531,7 @@
     userInfo = { email: "", displayName: "" };
     rootFolderId = null;
     folderIds = {};
+    folderNames = DEFAULT_SUBFOLDERS.slice();
     emitDriveChange();
   }
 
@@ -322,7 +539,7 @@
     if (!connected) return Promise.resolve([]);
     var idToFolder = {};
     var parentClauses = [];
-    SUBFOLDERS.forEach(function (name) {
+    folderNames.forEach(function (name) {
       var id = folderIds[name];
       if (id) {
         idToFolder[id] = name;
@@ -385,7 +602,7 @@
   }
 
   function uploadFile(folderName, name, type, content, existingDriveId) {
-    var targetFolder = SUBFOLDERS.indexOf(folderName) !== -1 ? folderName : "Documents";
+    var targetFolder = folderNames.indexOf(folderName) !== -1 ? folderName : "Documents";
     var parentId = folderIds[targetFolder];
     if (!parentId) return Promise.reject(new Error("Drive folder not initialized: " + targetFolder));
 
@@ -474,7 +691,9 @@
   window.Ultima.Drive = {
     SCOPE: SCOPE,
     ROOT_FOLDER_NAME: ROOT_FOLDER_NAME,
-    SUBFOLDERS: SUBFOLDERS,
+    SUBFOLDERS: DEFAULT_SUBFOLDERS,
+    getFolders: function () { return folderNames.slice(); },
+    createSubfolder: createSubfolder,
     isSupportedOrigin: isSupportedOrigin,
     isConnected: function () { return connected; },
     getUser: function () { return Object.assign({}, userInfo); },
@@ -483,6 +702,8 @@
     saveClientId: saveClientId,
     connect: connect,
     disconnect: disconnect,
+    restoreSession: restoreSession,
+    silentRefresh: silentRefresh,
     ensureRootStructure: ensureRootStructure,
     listAllFiles: listAllFiles,
     downloadContent: downloadContent,

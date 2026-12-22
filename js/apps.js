@@ -14,13 +14,19 @@
     var node = document.createElement(tag);
     if (attrs) {
       Object.keys(attrs).forEach(function (k) {
-        if (k === "class") node.className = attrs[k];
-        else if (k === "html") node.innerHTML = attrs[k];
-        else if (k === "text") node.textContent = attrs[k];
-        else if (k.indexOf("on") === 0 && typeof attrs[k] === "function") {
-          node.addEventListener(k.slice(2).toLowerCase(), attrs[k]);
+        var val = attrs[k];
+        if (val == null || val === false) return;
+        if (k === "class") node.className = val;
+        else if (k === "html") node.innerHTML = val;
+        else if (k === "text") node.textContent = val;
+        else if (k.indexOf("on") === 0 && typeof val === "function") {
+          node.addEventListener(k.slice(2).toLowerCase(), val);
+        } else if (val === true) {
+          node.setAttribute(k, "");
+          if (k in node) node[k] = true;
         } else {
-          node.setAttribute(k, attrs[k]);
+          node.setAttribute(k, val);
+          if (k === "selected" || k === "disabled" || k === "checked") node[k] = true;
         }
       });
     }
@@ -122,6 +128,39 @@
       '<rect x="19" y="9" width="22" height="30" rx="3" fill="#ffffff" stroke="#5c3818" stroke-width="2.4" transform="rotate(8 30 24)"/>' +
       '<path d="M30 29c-5-4-7-7-7-10 0-2.5 2-4.2 4.2-4.2 1.4 0 2.4.7 2.8 1.6.4-.9 1.4-1.6 2.8-1.6 2.2 0 4.2 1.7 4.2 4.2 0 3-2 6-7 10z" fill="#d9382e"/>' +
       '</svg>',
+    ssmm:
+      '<svg viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg">' +
+      '<rect x="6" y="16" width="36" height="25" rx="4" fill="#1e5799" stroke="#2d1b0b" stroke-width="2.5"/>' +
+      '<path d="M6 16l34-7 2 8-36 7z" fill="#f5b82e" stroke="#2d1b0b" stroke-width="2.4" stroke-linejoin="round"/>' +
+      '<line x1="14" y1="14" x2="18" y2="21" stroke="#2d1b0b" stroke-width="2.6"/>' +
+      '<line x1="25" y1="12" x2="29" y2="19" stroke="#2d1b0b" stroke-width="2.6"/>' +
+      '<polygon points="20,24 20,35 31,29.5" fill="#ffe066" stroke="#2d1b0b" stroke-width="1.8" stroke-linejoin="round"/>' +
+      '</svg>',
+    meadow3d:
+      '<svg viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg">' +
+      '<polygon points="24,6 41,15 24,24 7,15" fill="#ffe066" stroke="#2d1b0b" stroke-width="2.4" stroke-linejoin="round"/>' +
+      '<polygon points="7,15 24,24 24,42 7,33" fill="#7ac74f" stroke="#2d1b0b" stroke-width="2.4" stroke-linejoin="round"/>' +
+      '<polygon points="41,15 24,24 24,42 41,33" fill="#4c9a42" stroke="#2d1b0b" stroke-width="2.4" stroke-linejoin="round"/>' +
+      '<line x1="24" y1="6" x2="24" y2="24" stroke="#5c3818" stroke-width="1.3" stroke-dasharray="2 2"/>' +
+      '<line x1="7" y1="33" x2="24" y2="24" stroke="#2d1b0b" stroke-width="1.2" opacity="0.45"/>' +
+      '</svg>',
+    sunscreen:
+      '<svg viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg">' +
+      '<rect x="6" y="13" width="28" height="22" rx="4" fill="#ffe066" stroke="#2d1b0b" stroke-width="2.5"/>' +
+      '<polygon points="34,20 43,14 43,34 34,28" fill="#f5b82e" stroke="#2d1b0b" stroke-width="2.4" stroke-linejoin="round"/>' +
+      '<circle cx="19" cy="24" r="6.5" fill="#4b94eb" stroke="#2d1b0b" stroke-width="2.2"/>' +
+      '<circle cx="17" cy="22" r="2" fill="#d9f0ff"/>' +
+      '<circle cx="29" cy="18" r="3" fill="#ff3b30" stroke="#2d1b0b" stroke-width="1.2"/>' +
+      '</svg>',
+    recycleBin:
+      '<svg viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg">' +
+      '<rect x="13" y="13" width="22" height="28" rx="3" fill="#e8f1f8" stroke="#2d1b0b" stroke-width="2.4"/>' +
+      '<rect x="10" y="9" width="28" height="5" rx="2" fill="#b7d2eb" stroke="#2d1b0b" stroke-width="2.2"/>' +
+      '<path d="M19 9V6.5h10V9" fill="none" stroke="#2d1b0b" stroke-width="2.2" stroke-linejoin="round"/>' +
+      '<polygon points="24,18 29,26 19,26" fill="#59b04a" stroke="#2d1b0b" stroke-width="1.5" stroke-linejoin="round"/>' +
+      '<line x1="19" y1="31" x2="29" y2="31" stroke="#4b94eb" stroke-width="2.2" stroke-linecap="round"/>' +
+      '<line x1="20" y1="36" x2="28" y2="36" stroke="#f5b82e" stroke-width="2.2" stroke-linecap="round"/>' +
+      '</svg>',
     settings:
       '<svg viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg">' +
       '<circle cx="24" cy="24" r="16" fill="#f7c948" stroke="#5c3818" stroke-width="2.6" stroke-dasharray="6 4"/>' +
@@ -136,6 +175,10 @@
       window.Ultima.OS.openApp("voxdaw", { fileId: file.id });
     } else if (/\.sunpaint$/i.test(file.name || "")) {
       window.Ultima.OS.openApp("paint", { fileId: file.id });
+    } else if (/\.ssmm$/i.test(file.name || "")) {
+      window.Ultima.OS.openApp("ssmm", { fileId: file.id });
+    } else if (/\.m3d$/i.test(file.name || "")) {
+      window.Ultima.OS.openApp("meadow3d", { fileId: file.id });
     } else if (file.type === "text") {
       window.Ultima.OS.openApp("notes", { fileId: file.id });
     } else if (file.type === "image") {
@@ -152,6 +195,8 @@
     var currentFolder = (args && args.folder) || "Documents";
     var selectedId = null;
     var thumbRequested = {};
+    var lastTileTapId = null;
+    var lastTileTapTime = 0;
 
     var sidebar = el("div", { class: "explorer-sidebar" });
     var grid = el("div", { class: "explorer-grid" });
@@ -266,6 +311,31 @@
       }
     });
 
+    var btnNewFolder = el("button", {
+      class: "ui-btn",
+      type: "button",
+      html: "&#128193;+ New Folder",
+      onClick: function () {
+        var name = window.prompt("New folder name (inside UltimaOS/):");
+        if (!name) return;
+        window.Ultima.FS.createFolderAsync(name)
+          .then(function (created) {
+            currentFolder = created;
+            selectedId = null;
+            refresh();
+            window.Ultima.Sound.save();
+            window.Ultima.OS.toast(
+              "Created folder '" + created + "' in UltimaOS/" +
+              (window.Ultima.FS.getBackendMode() === "drive" ? " (Drive)!" : "!")
+            );
+          })
+          .catch(function (err) {
+            window.Ultima.Sound.error();
+            window.Ultima.OS.toast(err.message);
+          });
+      }
+    });
+
     var toolbar = el("div", { class: "app-toolbar" }, [
       el("button", {
         class: "ui-btn",
@@ -275,6 +345,7 @@
           window.Ultima.OS.openApp("notes", { folder: currentFolder === "Recycle Bin" ? "Documents" : currentFolder });
         }
       }),
+      btnNewFolder,
       el("button", {
         class: "ui-btn",
         type: "button",
@@ -306,7 +377,8 @@
 
     function refresh() {
       sidebar.innerHTML = "";
-      window.Ultima.FS.FOLDERS.forEach(function (fname) {
+      var folderList = window.Ultima.FS.getFolders ? window.Ultima.FS.getFolders() : window.Ultima.FS.FOLDERS;
+      folderList.forEach(function (fname) {
         var count = window.Ultima.FS.list(fname).length;
         var b = el("button", {
           type: "button",
@@ -352,12 +424,18 @@
             class: "file-tile" + (item.id === selectedId ? " selected" : ""),
             onClick: function (e) {
               e.stopPropagation();
+              var now = Date.now();
+              if (lastTileTapId === item.id && now - lastTileTapTime < 450) {
+                lastTileTapId = null;
+                lastTileTapTime = 0;
+                if (currentFolder !== "Recycle Bin") openFileInApp(item);
+                return;
+              }
+              lastTileTapId = item.id;
+              lastTileTapTime = now;
               window.Ultima.Sound.click();
               selectedId = item.id;
               refresh();
-            },
-            onDblClick: function () {
-              if (currentFolder !== "Recycle Bin") openFileInApp(item);
             }
           }, [
             thumb,
@@ -620,8 +698,8 @@
       "#ff77aa", "#ffffff"
     ];
     var SIZE_PRESETS = [
-      { label: "Flipnote DSi (256×192)", w: 256, h: 192 },
-      { label: "Flipnote 3D (320×240)", w: 320, h: 240 },
+      { label: "Pocket 4:3 (256×192)", w: 256, h: 192 },
+      { label: "Handheld 4:3 (320×240)", w: 320, h: 240 },
       { label: "Square (128×128)", w: 128, h: 128 },
       { label: "Wide (480×320)", w: 480, h: 320 }
     ];
@@ -633,6 +711,7 @@
     var activeFrame = 0;
     var activeLayer = 0;
     var layerVisible = [true, true, true];
+    var bgTransparent = false;
     var onionSkin = true;
     var playing = false;
     var playTimer = null;
@@ -671,8 +750,11 @@
     function compositeFrame(frameObj, targetCtx) {
       targetCtx.save();
       targetCtx.globalCompositeOperation = "source-over";
-      targetCtx.fillStyle = "#ffffff";
-      targetCtx.fillRect(0, 0, W, H);
+      targetCtx.clearRect(0, 0, W, H);
+      if (!bgTransparent) {
+        targetCtx.fillStyle = "#ffffff";
+        targetCtx.fillRect(0, 0, W, H);
+      }
       for (var i = 0; i < 3; i++) {
         if (layerVisible[i] && frameObj.layers[i]) {
           targetCtx.drawImage(frameObj.layers[i], 0, 0);
@@ -700,14 +782,278 @@
 
     var mainCanvas = el("canvas", { width: W, height: H, class: "pixel-mode" });
     var onionCanvas = el("canvas", { width: W, height: H, class: "paint-onion-canvas pixel-mode" });
+    var overlayCanvas = el("canvas", { width: W, height: H, class: "paint-overlay-canvas pixel-mode" });
     var ctx = mainCanvas.getContext("2d");
     var oCtx = onionCanvas.getContext("2d");
+    var ovCtx = overlayCanvas.getContext("2d");
+
+    // Select / Copy / Paste / Transform state
+    var selectionRect = null;  // { x, y, w, h }
+    var selectShape = "rect";  // "rect" | "lasso"
+    var lassoPoints = null;    // [{ x, y }, ...] clamped to [0..W, 0..H]
+    var lockAspect = false;
+    var lastDrawTool = "pencil";
+    var floating = null;       // { canvas, x, y, w, h, flipH, flipV, rot, lifted }
+    var clipboardCanvas = null;
+    var selectDrag = null;     // { mode: "marquee"|"lasso"|"move"|"scale", ... }
+    var panDrag = null;        // { startX, startY, scrollLeft, scrollTop }
+    var showGrid = false;
+    var animAudio = null;      // { name, dataUrl }
+    var animAudioEl = null;
+    var audioMuted = false;
+
+    // Blender-style autosave & crash/logout recovery
+    var AUTOSAVE_KEY = "ultimaos_paint_autosave_v1";
+    var isDirty = false;
+    var autoBackupFile = true;
+    var lastProjectName = "SunPaint_Art.sunpaint";
+    var autosaveTimer = null;
 
     function updateSmoothingClasses() {
       mainCanvas.classList.toggle("pixel-mode", pixelMode);
       onionCanvas.classList.toggle("pixel-mode", pixelMode);
+      overlayCanvas.classList.toggle("pixel-mode", pixelMode);
       ctx.imageSmoothingEnabled = !pixelMode;
       oCtx.imageSmoothingEnabled = !pixelMode;
+      ovCtx.imageSmoothingEnabled = !pixelMode;
+    }
+
+    function updateTransformBarUI() {
+      if (!transformBar) return;
+      var show = tool === "select" || !!selectionRect || !!floating || !!clipboardCanvas;
+      transformBar.classList.toggle("hidden", !show);
+      if (textBar) textBar.classList.toggle("hidden", tool !== "text");
+      var hasSelOrFloat = !!selectionRect || !!floating;
+      btnCopy.disabled = !hasSelOrFloat;
+      btnCut.disabled = !hasSelOrFloat;
+      btnPaste.disabled = !clipboardCanvas;
+      btnFlipH.disabled = !hasSelOrFloat;
+      btnFlipV.disabled = !hasSelOrFloat;
+      btnRot90.disabled = !hasSelOrFloat;
+      btnApplyFloat.classList.toggle("hidden", !floating);
+      btnCancelFloat.classList.toggle("hidden", !floating && !selectionRect);
+    }
+
+    function renderFloatingToCtx(targetCtx, f) {
+      targetCtx.save();
+      targetCtx.imageSmoothingEnabled = !pixelMode;
+      var cx = f.x + f.w / 2;
+      var cy = f.y + f.h / 2;
+      targetCtx.translate(cx, cy);
+      if (f.rot) targetCtx.rotate((f.rot * Math.PI) / 180);
+      targetCtx.scale(f.flipH ? -1 : 1, f.flipV ? -1 : 1);
+      var drawW = (f.rot % 180 !== 0) ? f.h : f.w;
+      var drawH = (f.rot % 180 !== 0) ? f.w : f.h;
+      targetCtx.drawImage(f.canvas, -drawW / 2, -drawH / 2, drawW, drawH);
+      targetCtx.restore();
+    }
+
+    function renderOverlay() {
+      ovCtx.clearRect(0, 0, W, H);
+      if (floating) {
+        renderFloatingToCtx(ovCtx, floating);
+        ovCtx.save();
+        ovCtx.strokeStyle = "#1d6cd4";
+        ovCtx.lineWidth = 1;
+        ovCtx.setLineDash([4, 3]);
+        ovCtx.strokeRect(Math.round(floating.x) + 0.5, Math.round(floating.y) + 0.5, Math.round(floating.w), Math.round(floating.h));
+        ovCtx.setLineDash([]);
+        // 4 corner scale handles
+        [
+          [floating.x, floating.y],
+          [floating.x + floating.w, floating.y],
+          [floating.x, floating.y + floating.h],
+          [floating.x + floating.w, floating.y + floating.h]
+        ].forEach(function (pt) {
+          ovCtx.fillStyle = "#ffe066";
+          ovCtx.strokeStyle = "#2d1b0b";
+          ovCtx.fillRect(Math.round(pt[0]) - 4, Math.round(pt[1]) - 4, 8, 8);
+          ovCtx.strokeRect(Math.round(pt[0]) - 4, Math.round(pt[1]) - 4, 8, 8);
+        });
+        ovCtx.restore();
+      } else if (lassoPoints && lassoPoints.length >= 2) {
+        ovCtx.save();
+        ovCtx.beginPath();
+        ovCtx.moveTo(lassoPoints[0].x, lassoPoints[0].y);
+        for (var li = 1; li < lassoPoints.length; li++) ovCtx.lineTo(lassoPoints[li].x, lassoPoints[li].y);
+        if (!selectDrag || selectDrag.mode !== "lasso") ovCtx.closePath();
+        ovCtx.strokeStyle = "#2d1b0b";
+        ovCtx.lineWidth = 1;
+        ovCtx.setLineDash([4, 3]);
+        ovCtx.stroke();
+        ovCtx.strokeStyle = "#ffe066";
+        ovCtx.lineDashOffset = 4;
+        ovCtx.stroke();
+        ovCtx.restore();
+      } else if (selectionRect && selectionRect.w > 0 && selectionRect.h > 0) {
+        ovCtx.save();
+        ovCtx.strokeStyle = "#2d1b0b";
+        ovCtx.lineWidth = 1;
+        ovCtx.setLineDash([4, 3]);
+        ovCtx.strokeRect(selectionRect.x + 0.5, selectionRect.y + 0.5, selectionRect.w, selectionRect.h);
+        ovCtx.strokeStyle = "#ffe066";
+        ovCtx.lineDashOffset = 4;
+        ovCtx.strokeRect(selectionRect.x + 0.5, selectionRect.y + 0.5, selectionRect.w, selectionRect.h);
+        ovCtx.restore();
+      }
+      updateTransformBarUI();
+    }
+
+    function clampPointToCanvas(pt) {
+      return {
+        x: Math.max(0, Math.min(W, Math.round(pt.x))),
+        y: Math.max(0, Math.min(H, Math.round(pt.y)))
+      };
+    }
+
+    function boundsFromLasso(pts) {
+      if (!pts || !pts.length) return null;
+      var minX = W, minY = H, maxX = 0, maxY = 0;
+      pts.forEach(function (pt) {
+        if (pt.x < minX) minX = pt.x;
+        if (pt.y < minY) minY = pt.y;
+        if (pt.x > maxX) maxX = pt.x;
+        if (pt.y > maxY) maxY = pt.y;
+      });
+      minX = Math.max(0, Math.min(W, Math.floor(minX)));
+      minY = Math.max(0, Math.min(H, Math.floor(minY)));
+      maxX = Math.max(0, Math.min(W, Math.ceil(maxX)));
+      maxY = Math.max(0, Math.min(H, Math.ceil(maxY)));
+      return { x: minX, y: minY, w: maxX - minX, h: maxY - minY };
+    }
+
+    function traceLassoPath(g, pts, ox, oy) {
+      g.beginPath();
+      g.moveTo(pts[0].x - (ox || 0), pts[0].y - (oy || 0));
+      for (var i = 1; i < pts.length; i++) g.lineTo(pts[i].x - (ox || 0), pts[i].y - (oy || 0));
+      g.closePath();
+    }
+
+    function normalizeRect(x0, y0, x1, y1) {
+      var lx = Math.max(0, Math.min(W, Math.round(Math.min(x0, x1))));
+      var ly = Math.max(0, Math.min(H, Math.round(Math.min(y0, y1))));
+      var rx = Math.max(0, Math.min(W, Math.round(Math.max(x0, x1))));
+      var ry = Math.max(0, Math.min(H, Math.round(Math.max(y0, y1))));
+      return { x: lx, y: ly, w: rx - lx, h: ry - ly };
+    }
+
+    function hitCorner(pt, box) {
+      var r = 10;
+      var corners = [
+        { k: "nw", x: box.x, y: box.y },
+        { k: "ne", x: box.x + box.w, y: box.y },
+        { k: "sw", x: box.x, y: box.y + box.h },
+        { k: "se", x: box.x + box.w, y: box.y + box.h }
+      ];
+      for (var i = 0; i < corners.length; i++) {
+        if (Math.abs(pt.x - corners[i].x) <= r && Math.abs(pt.y - corners[i].y) <= r) {
+          return corners[i].k;
+        }
+      }
+      return null;
+    }
+
+    function liftSelection() {
+      if (floating) return true;
+      if (!selectionRect || selectionRect.w < 2 || selectionRect.h < 2) return false;
+      pushUndo();
+      var r = selectionRect;
+      var c = document.createElement("canvas");
+      c.width = r.w;
+      c.height = r.h;
+      var cg = c.getContext("2d");
+      var src = getActiveLayerCanvas();
+      var sg = src.getContext("2d");
+      if (lassoPoints && lassoPoints.length >= 3) {
+        cg.save();
+        traceLassoPath(cg, lassoPoints, r.x, r.y);
+        cg.clip();
+        cg.drawImage(src, r.x, r.y, r.w, r.h, 0, 0, r.w, r.h);
+        cg.restore();
+        sg.save();
+        sg.globalCompositeOperation = "destination-out";
+        traceLassoPath(sg, lassoPoints, 0, 0);
+        sg.fill();
+        sg.restore();
+      } else {
+        cg.drawImage(src, r.x, r.y, r.w, r.h, 0, 0, r.w, r.h);
+        sg.clearRect(r.x, r.y, r.w, r.h);
+      }
+      floating = { canvas: c, x: r.x, y: r.y, w: r.w, h: r.h, flipH: false, flipV: false, rot: 0, lifted: true };
+      selectionRect = null;
+      lassoPoints = null;
+      renderFrame();
+      return true;
+    }
+
+    function snapshotCurrentToClipboard() {
+      if (floating) {
+        var fc = document.createElement("canvas");
+        fc.width = Math.max(1, Math.round(floating.w));
+        fc.height = Math.max(1, Math.round(floating.h));
+        renderFloatingToCtx(fc.getContext("2d"), Object.assign({}, floating, { x: 0, y: 0, w: fc.width, h: fc.height }));
+        clipboardCanvas = fc;
+        return true;
+      }
+      if (selectionRect && selectionRect.w >= 2 && selectionRect.h >= 2) {
+        var r = selectionRect;
+        var sc = document.createElement("canvas");
+        sc.width = r.w;
+        sc.height = r.h;
+        var scg = sc.getContext("2d");
+        if (lassoPoints && lassoPoints.length >= 3) {
+          scg.save();
+          traceLassoPath(scg, lassoPoints, r.x, r.y);
+          scg.clip();
+          scg.drawImage(getActiveLayerCanvas(), r.x, r.y, r.w, r.h, 0, 0, r.w, r.h);
+          scg.restore();
+        } else {
+          scg.drawImage(getActiveLayerCanvas(), r.x, r.y, r.w, r.h, 0, 0, r.w, r.h);
+        }
+        clipboardCanvas = sc;
+        return true;
+      }
+      return false;
+    }
+
+    function applyFloating() {
+      if (!floating) return;
+      if (!floating.lifted) pushUndo();
+      renderFloatingToCtx(getActiveLayerCanvas().getContext("2d"), floating);
+      floating = null;
+      selectionRect = null;
+      lassoPoints = null;
+      isDirty = true;
+      renderFrame();
+    }
+
+    function cancelFloating() {
+      if (floating) {
+        if (floating.lifted && undoStack.length > 0) {
+          var last = undoStack.pop();
+          if (last && frames[last.frame] && last.canvas.width === W && last.canvas.height === H) {
+            var tc = frames[last.frame].layers[last.layer].getContext("2d");
+            tc.clearRect(0, 0, W, H);
+            tc.drawImage(last.canvas, 0, 0);
+          }
+          updateUndoRedoUI();
+        }
+        floating = null;
+      }
+      selectionRect = null;
+      lassoPoints = null;
+      renderFrame();
+    }
+
+    function setActiveTool(t) {
+      if ((tool === "select" || tool === "text") && t !== tool) applyFloating();
+      if (t === "pencil" || t === "bucket") lastDrawTool = t;
+      tool = t;
+      mainCanvas.classList.toggle("is-panning", tool === "pan");
+      Object.keys(toolBtns).forEach(function (k) {
+        toolBtns[k].classList.toggle("active", k === t);
+      });
+      updateTransformBarUI();
     }
 
     function drawPixelDot(g, x, y, size, fill, isErase) {
@@ -812,13 +1158,19 @@
     function renderFrame() {
       ctx.imageSmoothingEnabled = !pixelMode;
       oCtx.imageSmoothingEnabled = !pixelMode;
+      if (canvasStack) canvasStack.classList.toggle("is-transparent-bg", bgTransparent);
       compositeFrame(frames[activeFrame], ctx);
+      if (playing) {
+        renderFrameStrip(false);
+        return;
+      }
       oCtx.clearRect(0, 0, W, H);
-      if (onionSkin && !playing && activeFrame > 0) {
+      if (onionSkin && activeFrame > 0) {
         compositeFrame(frames[activeFrame - 1], oCtx);
       }
-      renderFrameStrip();
+      renderFrameStrip(false);
       updateLayerButtons();
+      renderOverlay();
     }
 
     function updateUndoRedoUI() {
@@ -832,7 +1184,117 @@
       undoStack.push({ frame: activeFrame, layer: activeLayer, canvas: snap });
       if (undoStack.length > 24) undoStack.shift();
       redoStack = [];
+      isDirty = true;
       updateUndoRedoUI();
+    }
+
+    function rgbToHex(r, g, b) {
+      return "#" + [r, g, b].map(function (n) { return Math.max(0, Math.min(255, n)).toString(16).padStart(2, "0"); }).join("");
+    }
+
+    function syncPickedColorUI(hex) {
+      color = hex;
+      if (customColorInput) customColorInput.value = hex;
+      swatchBtns.forEach(function (sb) {
+        sb.classList.toggle("active", (sb.title || "").toLowerCase() === hex.toLowerCase());
+      });
+    }
+
+    function beginSelectDrag(e) {
+      var p = getPos(e);
+      if (floating) {
+        var corner = hitCorner(p, floating);
+        if (corner) {
+          selectDrag = { mode: "scale", corner: corner, startX: p.x, startY: p.y, orig: Object.assign({}, floating) };
+          window.addEventListener("pointermove", onSelectWinMove);
+          window.addEventListener("pointerup", onSelectWinUp);
+          return;
+        }
+        if (p.x >= floating.x && p.x <= floating.x + floating.w && p.y >= floating.y && p.y <= floating.y + floating.h) {
+          selectDrag = { mode: "move", startX: p.x, startY: p.y, origX: floating.x, origY: floating.y };
+          window.addEventListener("pointermove", onSelectWinMove);
+          window.addEventListener("pointerup", onSelectWinUp);
+          return;
+        }
+        applyFloating();
+      } else if (
+        selectionRect &&
+        p.x >= selectionRect.x && p.x <= selectionRect.x + selectionRect.w &&
+        p.y >= selectionRect.y && p.y <= selectionRect.y + selectionRect.h
+      ) {
+        if (liftSelection()) {
+          selectDrag = { mode: "move", startX: p.x, startY: p.y, origX: floating.x, origY: floating.y };
+          window.addEventListener("pointermove", onSelectWinMove);
+          window.addEventListener("pointerup", onSelectWinUp);
+        }
+        return;
+      }
+
+      if (selectShape === "lasso") {
+        var cp = clampPointToCanvas(p);
+        lassoPoints = [cp];
+        selectionRect = boundsFromLasso(lassoPoints);
+        selectDrag = { mode: "lasso", startX: p.x, startY: p.y };
+      } else {
+        lassoPoints = null;
+        selectionRect = normalizeRect(p.x, p.y, p.x, p.y);
+        selectDrag = { mode: "marquee", startX: p.x, startY: p.y };
+      }
+      window.addEventListener("pointermove", onSelectWinMove);
+      window.addEventListener("pointerup", onSelectWinUp);
+      renderOverlay();
+    }
+
+    function onSelectWinMove(e) {
+      if (!selectDrag) return;
+      var p = getPos(e);
+      if (selectDrag.mode === "marquee") {
+        selectionRect = normalizeRect(selectDrag.startX, selectDrag.startY, p.x, p.y);
+        renderOverlay();
+      } else if (selectDrag.mode === "lasso") {
+        var cp = clampPointToCanvas(p);
+        var last = lassoPoints && lassoPoints[lassoPoints.length - 1];
+        if (!last || Math.hypot(cp.x - last.x, cp.y - last.y) >= 2) {
+          lassoPoints.push(cp);
+          selectionRect = boundsFromLasso(lassoPoints);
+          renderOverlay();
+        }
+      } else if (selectDrag.mode === "move" && floating) {
+        floating.x = Math.round(selectDrag.origX + (p.x - selectDrag.startX));
+        floating.y = Math.round(selectDrag.origY + (p.y - selectDrag.startY));
+        renderOverlay();
+      } else if (selectDrag.mode === "scale" && floating) {
+        var o = selectDrag.orig;
+        var dx = p.x - selectDrag.startX;
+        var dy = p.y - selectDrag.startY;
+        var nx = o.x, ny = o.y, nw = o.w, nh = o.h;
+        var isE = selectDrag.corner.indexOf("e") !== -1;
+        var isW = selectDrag.corner.indexOf("w") !== -1;
+        var isS = selectDrag.corner.indexOf("s") !== -1;
+        var isN = selectDrag.corner.indexOf("n") !== -1;
+        if (isE) nw = Math.max(8, Math.round(o.w + dx));
+        if (isS) nh = Math.max(8, Math.round(o.h + dy));
+        if (isW) nw = Math.max(8, Math.round(o.w - dx));
+        if (isN) nh = Math.max(8, Math.round(o.h - dy));
+        if (lockAspect) {
+          var ratio = o.w / Math.max(1, o.h);
+          if (Math.abs(nw - o.w) >= Math.abs(nh - o.h)) {
+            nh = Math.max(8, Math.round(nw / ratio));
+          } else {
+            nw = Math.max(8, Math.round(nh * ratio));
+          }
+        }
+        if (isW) nx = Math.round(o.x + (o.w - nw));
+        if (isN) ny = Math.round(o.y + (o.h - nh));
+        floating.x = nx; floating.y = ny; floating.w = nw; floating.h = nh;
+        renderOverlay();
+      }
+    }
+
+    function onSelectWinUp() {
+      window.removeEventListener("pointermove", onSelectWinMove);
+      window.removeEventListener("pointerup", onSelectWinUp);
+      endDraw();
     }
 
     function getPos(e) {
@@ -843,10 +1305,79 @@
       };
     }
 
+    // Block iPad Safari/WebKit long-press text-selection loupe & callout while drawing
+    mainCanvas.addEventListener("touchstart", function (e) { e.preventDefault(); }, { passive: false });
+    mainCanvas.addEventListener("touchmove", function (e) { e.preventDefault(); }, { passive: false });
+    mainCanvas.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+
     mainCanvas.addEventListener("pointerdown", function (e) {
       if (playing) return;
+      e.preventDefault();
       mainCanvas.setPointerCapture(e.pointerId);
+      if (tool === "pan") {
+        panDrag = {
+          startX: e.clientX,
+          startY: e.clientY,
+          scrollLeft: stageWrap.scrollLeft,
+          scrollTop: stageWrap.scrollTop
+        };
+        return;
+      }
       var p = getPos(e);
+
+      if (tool === "text") {
+        if (floating) {
+          var tCorner = hitCorner(p, floating);
+          if (tCorner) {
+            selectDrag = { mode: "scale", corner: tCorner, startX: p.x, startY: p.y, orig: Object.assign({}, floating) };
+            return;
+          }
+          if (p.x >= floating.x && p.x <= floating.x + floating.w && p.y >= floating.y && p.y <= floating.y + floating.h) {
+            selectDrag = { mode: "move", startX: p.x, startY: p.y, origX: floating.x, origY: floating.y };
+            return;
+          }
+          applyFloating();
+        }
+        var txt = textInput ? textInput.value.trim() : "";
+        if (!txt) {
+          window.Ultima.OS.toast("Type your text in the Text bar first!");
+          if (textInput) textInput.focus();
+          return;
+        }
+        var tc = renderTextToCanvas(txt);
+        floating = {
+          canvas: tc,
+          x: Math.max(0, Math.min(W - tc.width, Math.round(p.x - tc.width / 2))),
+          y: Math.max(0, Math.min(H - tc.height, Math.round(p.y - tc.height / 2))),
+          w: tc.width,
+          h: tc.height,
+          flipH: false,
+          flipV: false,
+          rot: 0,
+          lifted: false
+        };
+        renderOverlay();
+        window.Ultima.Sound.open();
+        return;
+      }
+
+      if (tool === "picker") {
+        var sxp = Math.max(0, Math.min(W - 1, Math.floor(p.x)));
+        var syp = Math.max(0, Math.min(H - 1, Math.floor(p.y)));
+        var pxd = ctx.getImageData(sxp, syp, 1, 1).data;
+        var pickedHex = pxd[3] < 16 ? "#ffffff" : rgbToHex(pxd[0], pxd[1], pxd[2]);
+        syncPickedColorUI(pickedHex);
+        window.Ultima.Sound.click();
+        window.Ultima.OS.toast("Picked " + pickedHex);
+        setActiveTool(lastDrawTool || "pencil");
+        return;
+      }
+
+      if (tool === "select") {
+        beginSelectDrag(e);
+        return;
+      }
+
       var fc = getActiveLayerCanvas();
       if (tool === "bucket") {
         var fg = fc.getContext("2d");
@@ -893,8 +1424,18 @@
     });
 
     mainCanvas.addEventListener("pointermove", function (e) {
-      if (!drawing || playing) return;
+      if (playing) return;
+      if (tool === "pan" && panDrag) {
+        stageWrap.scrollLeft = panDrag.scrollLeft - (e.clientX - panDrag.startX);
+        stageWrap.scrollTop = panDrag.scrollTop - (e.clientY - panDrag.startY);
+        return;
+      }
       var p = getPos(e);
+      if ((tool === "select" || tool === "text") && selectDrag) {
+        onSelectWinMove(e);
+        return;
+      }
+      if (!drawing) return;
       var g = getActiveLayerCanvas().getContext("2d");
       var isErase = tool === "eraser";
       if (pixelMode) {
@@ -917,28 +1458,284 @@
       renderFrame();
     });
 
-    function endDraw() { drawing = false; }
+    function endDraw() {
+      drawing = false;
+      panDrag = null;
+      if (selectDrag) {
+        if (selectDrag.mode === "lasso") {
+          if (!lassoPoints || lassoPoints.length < 3) {
+            lassoPoints = null;
+            selectionRect = null;
+          } else {
+            selectionRect = boundsFromLasso(lassoPoints);
+            if (!selectionRect || selectionRect.w < 2 || selectionRect.h < 2) {
+              lassoPoints = null;
+              selectionRect = null;
+            }
+          }
+        } else if (selectDrag.mode === "marquee" && selectionRect && (selectionRect.w < 2 || selectionRect.h < 2)) {
+          selectionRect = null;
+        }
+        selectDrag = null;
+        window.removeEventListener("pointermove", onSelectWinMove);
+        window.removeEventListener("pointerup", onSelectWinUp);
+        renderOverlay();
+      }
+    }
     mainCanvas.addEventListener("pointerup", endDraw);
     mainCanvas.addEventListener("pointercancel", endDraw);
 
     var toolBtns = {};
-    ["pencil", "eraser", "bucket"].forEach(function (t) {
-      var label = t === "pencil" ? "&#9998; Draw" : t === "eraser" ? "&#9003; Erase" : "&#128167; Bucket";
-      var tip = t === "bucket" ? "Flood-fill enclosed area" : "";
+    ["pencil", "eraser", "bucket", "picker", "text", "select", "pan"].forEach(function (t) {
+      var label =
+        t === "pencil" ? "&#9998; Draw" :
+        t === "eraser" ? "&#9003; Erase" :
+        t === "bucket" ? "&#128167; Bucket" :
+        t === "picker" ? "&#128396; Pick" :
+        t === "text" ? "T Text" :
+        t === "select" ? "&#9634; Select" :
+        "&#9995; Pan";
+      var tip =
+        t === "bucket" ? "Flood-fill enclosed area" :
+        t === "picker" ? "Color Picker — tap canvas to sample any color" :
+        t === "text" ? "Stamp crisp text onto the active layer" :
+        t === "select" ? "Select area (Rect or Lasso) — can start outside canvas!" :
+        t === "pan" ? "Drag to scroll around zoomed canvas without drawing" : "";
       toolBtns[t] = el("button", {
         type: "button",
         class: "ui-btn" + (t === tool ? " active" : ""),
         html: label,
         title: tip,
         onClick: function () {
-          tool = t;
-          Object.keys(toolBtns).forEach(function (k) {
-            toolBtns[k].classList.toggle("active", k === t);
-          });
+          setActiveTool(t);
           window.Ultima.Sound.click();
         }
       });
     });
+
+    var btnCopy = el("button", {
+      type: "button", class: "ui-btn", text: "Copy",
+      onClick: function () {
+        if (snapshotCurrentToClipboard()) {
+          updateTransformBarUI();
+          window.Ultima.Sound.save();
+          window.Ultima.OS.toast("Selection copied! Switch frame/layer & click Paste.");
+        }
+      }
+    });
+    var btnCut = el("button", {
+      type: "button", class: "ui-btn", text: "Cut",
+      onClick: function () {
+        if (!snapshotCurrentToClipboard()) return;
+        if (floating) {
+          floating = null;
+        } else if (selectionRect) {
+          pushUndo();
+          var sgCut = getActiveLayerCanvas().getContext("2d");
+          if (lassoPoints && lassoPoints.length >= 3) {
+            sgCut.save();
+            sgCut.globalCompositeOperation = "destination-out";
+            traceLassoPath(sgCut, lassoPoints, 0, 0);
+            sgCut.fill();
+            sgCut.restore();
+          } else {
+            sgCut.clearRect(selectionRect.x, selectionRect.y, selectionRect.w, selectionRect.h);
+          }
+          selectionRect = null;
+          lassoPoints = null;
+        }
+        renderFrame();
+        window.Ultima.Sound.close();
+        window.Ultima.OS.toast("Cut selection to clipboard!");
+      }
+    });
+    var btnPaste = el("button", {
+      type: "button", class: "ui-btn ui-btn-primary", text: "Paste",
+      onClick: function () {
+        if (!clipboardCanvas) return;
+        applyFloating();
+        setActiveTool("select");
+        var pw = clipboardCanvas.width, ph = clipboardCanvas.height;
+        floating = {
+          canvas: clipboardCanvas,
+          x: Math.floor((W - pw) / 2),
+          y: Math.floor((H - ph) / 2),
+          w: pw,
+          h: ph,
+          flipH: false,
+          flipV: false,
+          rot: 0,
+          lifted: false
+        };
+        renderOverlay();
+        window.Ultima.Sound.open();
+      }
+    });
+    var btnFlipH = el("button", {
+      type: "button", class: "ui-btn", text: "Flip H",
+      onClick: function () {
+        if (!floating && !liftSelection()) return;
+        floating.flipH = !floating.flipH;
+        renderOverlay();
+        window.Ultima.Sound.click();
+      }
+    });
+    var btnFlipV = el("button", {
+      type: "button", class: "ui-btn", text: "Flip V",
+      onClick: function () {
+        if (!floating && !liftSelection()) return;
+        floating.flipV = !floating.flipV;
+        renderOverlay();
+        window.Ultima.Sound.click();
+      }
+    });
+    var btnRot90 = el("button", {
+      type: "button", class: "ui-btn", html: "Rot 90&deg;",
+      onClick: function () {
+        if (!floating && !liftSelection()) return;
+        floating.rot = (floating.rot + 90) % 360;
+        var cx = floating.x + floating.w / 2;
+        var cy = floating.y + floating.h / 2;
+        var tmp = floating.w; floating.w = floating.h; floating.h = tmp;
+        floating.x = Math.round(cx - floating.w / 2);
+        floating.y = Math.round(cy - floating.h / 2);
+        renderOverlay();
+        window.Ultima.Sound.click();
+      }
+    });
+    var btnApplyFloat = el("button", {
+      type: "button", class: "ui-btn ui-btn-primary hidden", html: "&#10003; Apply",
+      onClick: function () { applyFloating(); window.Ultima.Sound.save(); }
+    });
+    var btnCancelFloat = el("button", {
+      type: "button", class: "ui-btn hidden", html: "&#10005; Cancel",
+      onClick: function () { cancelFloating(); window.Ultima.Sound.close(); }
+    });
+
+    var textBold = true;
+    var textOutline = false;
+    var textInput = el("input", {
+      type: "text",
+      class: "ui-input",
+      placeholder: "Type comic text...",
+      value: "Hello!",
+      style: "width:150px;flex:1;min-width:110px;"
+    });
+    var textFontSelect = el("select", { class: "ui-select", title: "Font style" }, [
+      el("option", { value: "Comic Sans MS, Trebuchet MS, sans-serif", text: "Comic", selected: "selected" }),
+      el("option", { value: "Tahoma, sans-serif", text: "Sans" }),
+      el("option", { value: "Courier New, monospace", text: "Pixel/Mono" }),
+      el("option", { value: "Georgia, serif", text: "Serif" })
+    ]);
+    var textSizeSelect = el("select", { class: "ui-select", title: "Text size" }, [
+      el("option", { value: "10", text: "10px" }),
+      el("option", { value: "14", text: "14px" }),
+      el("option", { value: "18", text: "18px", selected: "selected" }),
+      el("option", { value: "24", text: "24px" }),
+      el("option", { value: "32", text: "32px" }),
+      el("option", { value: "44", text: "44px" })
+    ]);
+    var btnTextBold = el("button", {
+      type: "button", class: "ui-btn active", html: "<b>B</b>", title: "Bold",
+      onClick: function () { textBold = !textBold; btnTextBold.classList.toggle("active", textBold); }
+    });
+    var btnTextOutline = el("button", {
+      type: "button", class: "ui-btn", text: "Outline", title: "Add crisp outline for comics & speech bubbles",
+      onClick: function () { textOutline = !textOutline; btnTextOutline.classList.toggle("active", textOutline); }
+    });
+    var textBar = el("div", { class: "paint-text-bar hidden" }, [
+      el("span", { text: "Text:", style: "font-weight:800;color:#5c3818;" }),
+      textInput,
+      textFontSelect,
+      textSizeSelect,
+      btnTextBold,
+      btnTextOutline,
+      el("span", { text: "Tap canvas to place, drag to position, ✓ Apply to stamp", style: "font-size:10px;color:var(--text-muted);" })
+    ]);
+
+    function renderTextToCanvas(str) {
+      var fontSize = Number(textSizeSelect.value) || 18;
+      var fontSpec = (textBold ? "bold " : "") + fontSize + "px " + (textFontSelect.value || "Tahoma, sans-serif");
+      var lines = String(str || "").split("\n");
+      var lineH = Math.ceil(fontSize * 1.25);
+      var pad = textOutline ? Math.max(4, Math.ceil(fontSize * 0.18)) : 3;
+      var mCanvas = document.createElement("canvas");
+      var mCtx = mCanvas.getContext("2d");
+      mCtx.font = fontSpec;
+      var maxW = 10;
+      lines.forEach(function (ln) {
+        maxW = Math.max(maxW, Math.ceil(mCtx.measureText(ln).width));
+      });
+      var cw = Math.max(12, maxW + pad * 2);
+      var ch = Math.max(12, lines.length * lineH + pad * 2);
+      var tc = document.createElement("canvas");
+      tc.width = cw;
+      tc.height = ch;
+      var g = tc.getContext("2d");
+      g.imageSmoothingEnabled = !pixelMode;
+      g.font = fontSpec;
+      g.textAlign = "center";
+      g.textBaseline = "middle";
+      var rgb = hexToRgb(color);
+      var luma = rgb[0] * 0.299 + rgb[1] * 0.587 + rgb[2] * 0.114;
+      lines.forEach(function (ln, idx) {
+        var ly = pad + lineH * idx + lineH / 2;
+        if (textOutline) {
+          g.strokeStyle = luma < 128 ? "#ffffff" : "#000000";
+          g.lineWidth = Math.max(2, Math.round(fontSize * 0.16));
+          g.lineJoin = "round";
+          g.strokeText(ln, cw / 2, ly);
+        }
+        g.fillStyle = color;
+        g.fillText(ln, cw / 2, ly);
+      });
+      return tc;
+    }
+
+    var btnSelRect = el("button", {
+      type: "button", class: "ui-btn active", html: "&#9645; Rect", title: "Rectangle selection",
+      onClick: function () {
+        selectShape = "rect";
+        btnSelRect.classList.add("active");
+        btnSelLasso.classList.remove("active");
+        window.Ultima.Sound.click();
+      }
+    });
+    var btnSelLasso = el("button", {
+      type: "button", class: "ui-btn", html: "&#12336; Lasso", title: "Freehand lasso selection",
+      onClick: function () {
+        selectShape = "lasso";
+        btnSelLasso.classList.add("active");
+        btnSelRect.classList.remove("active");
+        window.Ultima.Sound.click();
+      }
+    });
+    var btnSelectAll = el("button", {
+      type: "button", class: "ui-btn", text: "All", title: "Select entire canvas",
+      onClick: function () {
+        applyFloating();
+        setActiveTool("select");
+        lassoPoints = null;
+        selectionRect = { x: 0, y: 0, w: W, h: H };
+        renderOverlay();
+        window.Ultima.Sound.click();
+      }
+    });
+    var btnLockAspect = el("button", {
+      type: "button", class: "ui-btn", html: "&#128275; Aspect", title: "Lock/unlock resize aspect ratio",
+      onClick: function () {
+        lockAspect = !lockAspect;
+        btnLockAspect.classList.toggle("active", lockAspect);
+        btnLockAspect.innerHTML = lockAspect ? "&#128274; Aspect" : "&#128275; Aspect";
+        window.Ultima.Sound.click();
+      }
+    });
+
+    var transformBar = el("div", { class: "paint-transform-bar hidden" }, [
+      el("span", { text: "Select:", style: "font-weight:800;color:#5c3818;" }),
+      btnSelRect, btnSelLasso, btnSelectAll, btnLockAspect,
+      btnCopy, btnCut, btnPaste, btnFlipH, btnFlipV, btnRot90, btnApplyFloat, btnCancelFloat
+    ]);
 
     var widthInput = el("input", {
       type: "number",
@@ -969,17 +1766,40 @@
     });
 
     var sizeBar = el("div", { class: "paint-size-bar hidden" });
-    var canvasStack = el("div", { class: "paint-canvas-stack" }, [mainCanvas, onionCanvas]);
+    var gridOverlay = el("div", { class: "paint-grid-overlay hidden" });
+    var canvasStack = el("div", { class: "paint-canvas-stack" }, [mainCanvas, onionCanvas, gridOverlay, overlayCanvas]);
     var stageWrap = el("div", { class: "paint-stage-wrap" }, [canvasStack]);
+
+    // Allow starting a selection drag in the empty margin outside the canvas (clamped to canvas edges!)
+    stageWrap.addEventListener("pointerdown", function (e) {
+      if (playing || tool !== "select" || e.target === mainCanvas) return;
+      e.preventDefault();
+      beginSelectDrag(e);
+    });
+
+    function updateGridOverlay(dispW, dispH) {
+      if (!gridOverlay) return;
+      gridOverlay.classList.toggle("hidden", !showGrid);
+      if (!showGrid) return;
+      var wPx = dispW || canvasStack.clientWidth || W;
+      var hPx = dispH || canvasStack.clientHeight || H;
+      var pxSize = wPx / W;
+      var stepX = pxSize >= 4 ? pxSize : pxSize * 8;
+      var stepY = pxSize >= 4 ? (hPx / H) : (hPx / H) * 8;
+      gridOverlay.style.backgroundSize = stepX.toFixed(2) + "px " + stepY.toFixed(2) + "px";
+    }
 
     function fitCanvasToStage() {
       var availW = Math.max(64, stageWrap.clientWidth - 20);
       var availH = Math.max(64, stageWrap.clientHeight - 20);
       var baseScale = Math.min(availW / W, availH / H);
       var scale = baseScale * zoom;
-      canvasStack.style.width = Math.max(1, Math.floor(W * scale)) + "px";
-      canvasStack.style.height = Math.max(1, Math.floor(H * scale)) + "px";
+      var dispW = Math.max(1, Math.floor(W * scale));
+      var dispH = Math.max(1, Math.floor(H * scale));
+      canvasStack.style.width = dispW + "px";
+      canvasStack.style.height = dispH + "px";
       if (btnZoomReset) btnZoomReset.textContent = Math.round(zoom * 100) + "%";
+      updateGridOverlay(dispW, dispH);
     }
 
     function stepZoom(delta) {
@@ -994,11 +1814,13 @@
     function serializeSunPaintProject() {
       return JSON.stringify({
         format: "sunpaint",
-        version: 1,
+        version: 2,
         width: W,
         height: H,
         fps: fps,
+        bgTransparent: bgTransparent,
         layerVisible: layerVisible.slice(),
+        audio: animAudio ? { name: animAudio.name, dataUrl: animAudio.dataUrl } : null,
         frames: frames.map(function (f) {
           return {
             layers: f.layers.map(function (l) { return l.toDataURL("image/png"); })
@@ -1032,11 +1854,16 @@
       W = nw; H = nh;
       mainCanvas.width = W; mainCanvas.height = H;
       onionCanvas.width = W; onionCanvas.height = H;
+      overlayCanvas.width = W; overlayCanvas.height = H;
+      floating = null; selectionRect = null;
       fps = Number(data.fps) || 6;
       fpsSelect.value = String(fps);
+      bgTransparent = !!data.bgTransparent;
       layerVisible = Array.isArray(data.layerVisible) && data.layerVisible.length === 3
         ? data.layerVisible.map(Boolean)
         : [true, true, true];
+      animAudio = data.audio && data.audio.dataUrl ? { name: data.audio.name || "Track", dataUrl: data.audio.dataUrl } : null;
+      updateAudioUI();
 
       var loadAll = data.frames.slice(0, MAX_FRAMES).map(function (fr) {
         var layerUrls = Array.isArray(fr.layers) ? fr.layers : [];
@@ -1064,6 +1891,7 @@
         heightInput.value = String(H);
         updateSmoothingClasses();
         fitCanvasToStage();
+        renderFrameStrip(true);
         renderFrame();
         window.Ultima.Sound.save();
         window.Ultima.OS.toast("Loaded .sunpaint project (" + frames.length + " frame(s), 3 layers)!");
@@ -1094,6 +1922,7 @@
 
     function resizeCanvas(newW, newH) {
       stopPlay();
+      applyFloating();
       var cw = Math.max(16, Math.min(1024, Math.round(Number(newW) || W)));
       var ch = Math.max(16, Math.min(1024, Math.round(Number(newH) || H)));
       if (cw === W && ch === H) {
@@ -1107,6 +1936,9 @@
       mainCanvas.height = H;
       onionCanvas.width = W;
       onionCanvas.height = H;
+      overlayCanvas.width = W;
+      overlayCanvas.height = H;
+      selectionRect = null;
       frames = frames.map(function (oldFrame) {
         return {
           layers: oldFrame.layers.map(function (oldLayer) {
@@ -1215,21 +2047,52 @@
       }
     });
 
+    var lastPlayToggle = 0;
+    function handlePlayToggle(e) {
+      if (e) { e.preventDefault(); e.stopPropagation(); }
+      var now = Date.now();
+      if (now - lastPlayToggle < 250) return;
+      lastPlayToggle = now;
+      if (playing) stopPlay();
+      else startPlay();
+    }
+
     var btnPlay = el("button", {
       type: "button",
-      class: "ui-btn ui-btn-primary",
+      class: "ui-btn ui-btn-primary paint-play-btn",
       html: "&#9654; Play",
-      onClick: function () {
-        if (playing) stopPlay();
-        else startPlay();
-      }
+      onPointerDown: handlePlayToggle,
+      onClick: handlePlayToggle
     });
 
+    function stopAnimAudio() {
+      if (animAudioEl) {
+        try { animAudioEl.pause(); } catch (e) {}
+        animAudioEl = null;
+      }
+    }
+
+    function startAnimAudio() {
+      stopAnimAudio();
+      if (!animAudio || !animAudio.dataUrl || audioMuted) return;
+      animAudioEl = new Audio(animAudio.dataUrl);
+      animAudioEl.currentTime = 0;
+      animAudioEl.play().catch(function () {});
+    }
+
     function startPlay() {
+      if (playTimer) {
+        clearInterval(playTimer);
+        playTimer = null;
+      }
+      applyFloating();
       playing = true;
       btnPlay.innerHTML = "&#9632; Stop";
+      startAnimAudio();
       playTimer = setInterval(function () {
+        if (!playing) return;
         activeFrame = (activeFrame + 1) % frames.length;
+        if (activeFrame === 0) startAnimAudio();
         renderFrame();
       }, Math.round(1000 / fps));
     }
@@ -1240,6 +2103,7 @@
         clearInterval(playTimer);
         playTimer = null;
       }
+      stopAnimAudio();
       btnPlay.innerHTML = "&#9654; Play";
       renderFrame();
     }
@@ -1250,6 +2114,7 @@
       html: "&#127902; Save GIF",
       title: "Export all frames as a looping animated GIF into Pictures/",
       onClick: function () {
+        applyFloating();
         if (!window.Ultima.GIF) {
           window.Ultima.OS.toast("GIF encoder unavailable.");
           return;
@@ -1259,7 +2124,7 @@
         setTimeout(function () {
           try {
             var flatFrames = frames.map(flattenFrameToCanvas);
-            var blob = window.Ultima.GIF.encodeFramesToBlob(flatFrames, fps);
+            var blob = window.Ultima.GIF.encodeFramesToBlob(flatFrames, fps, { transparent: bgTransparent });
             window.Ultima.GIF.blobToDataURL(blob, function (err, dataUrl) {
               if (err) {
                 btnSaveGif.disabled = false;
@@ -1441,14 +2306,20 @@
       html: "&#128190; Save .sunpaint",
       title: "Save editable project with all frames & 3 layers to Projects/",
       onClick: function () {
+        applyFloating();
         var defName = "Art_" + (new Date().toTimeString().slice(0, 8).replace(/:/g, "")) + ".sunpaint";
         var entered = window.prompt("Save layered project as (inside UltimaOS/Projects/):", defName);
         if (!entered) return;
         var fname = entered.trim();
         if (!/\.sunpaint$/i.test(fname)) fname += ".sunpaint";
-        window.Ultima.FS.writeAsync("Projects", fname, "text", serializeSunPaintProject(), activeProjectId)
+        var existing = activeProjectId ? window.Ultima.FS.read(activeProjectId) : null;
+        var targetId = (existing && existing.name.toLowerCase() === fname.toLowerCase()) ? activeProjectId : null;
+        window.Ultima.FS.writeAsync("Projects", fname, "text", serializeSunPaintProject(), targetId)
           .then(function (saved) {
             activeProjectId = saved.id;
+            lastProjectName = saved.name;
+            isDirty = false;
+            try { localStorage.removeItem(AUTOSAVE_KEY); } catch (e) {}
             window.Ultima.Sound.save();
             window.Ultima.OS.toast("Saved layered project " + saved.name + " to Projects/!");
           })
@@ -1456,16 +2327,92 @@
       }
     });
 
+    function writeRecoverySnapshot() {
+      try {
+        localStorage.setItem(AUTOSAVE_KEY, JSON.stringify({
+          savedAt: Date.now(),
+          name: lastProjectName,
+          data: serializeSunPaintProject()
+        }));
+      } catch (e) {}
+    }
+
+    function saveBlenderBackupFile() {
+      var base = String(lastProjectName || "SunPaint_Art").replace(/\.sunpaint$/i, "").replace(/_1$/, "");
+      var backupName = base + "_1.sunpaint";
+      window.Ultima.FS.writeAsync("Projects", backupName, "text", serializeSunPaintProject(), null).catch(function () {});
+    }
+
+    var btnAutoBackup = el("button", {
+      type: "button",
+      class: "ui-btn active",
+      text: "Auto+1",
+      title: "Blender-style autosave: saves recovery snapshot + rolling _1.sunpaint backup every 35s",
+      onClick: function () {
+        autoBackupFile = !autoBackupFile;
+        btnAutoBackup.classList.toggle("active", autoBackupFile);
+        window.Ultima.Sound.click();
+      }
+    });
+
+    var recoveryBar = el("div", { class: "paint-recovery-bar hidden" });
+    function checkRecoverySnapshot() {
+      if (activeProjectId) return;
+      try {
+        var raw = localStorage.getItem(AUTOSAVE_KEY);
+        if (!raw) return;
+        var parsed = JSON.parse(raw);
+        if (!parsed || !parsed.data) return;
+        var stamp = parsed.savedAt ? new Date(parsed.savedAt).toLocaleTimeString() : "earlier";
+        recoveryBar.innerHTML = "";
+        recoveryBar.appendChild(el("span", { text: "Autosave found (" + (parsed.name || "art") + " @ " + stamp + "):" }));
+        recoveryBar.appendChild(el("button", {
+          type: "button", class: "ui-btn ui-btn-primary", html: "&#9851; Restore Autosave",
+          onClick: function () {
+            lastProjectName = parsed.name || lastProjectName;
+            loadSunPaintProject(parsed.data);
+            recoveryBar.classList.add("hidden");
+          }
+        }));
+        recoveryBar.appendChild(el("button", {
+          type: "button", class: "ui-btn", text: "Dismiss",
+          onClick: function () {
+            try { localStorage.removeItem(AUTOSAVE_KEY); } catch (e) {}
+            recoveryBar.classList.add("hidden");
+          }
+        }));
+        recoveryBar.classList.remove("hidden");
+      } catch (e) {}
+    }
+
+    var btnGrid = el("button", {
+      type: "button",
+      class: "ui-btn",
+      title: "Toggle pixel preview grid (1×1 zoomed in, 8×8 zoomed out)",
+      html: "# Grid",
+      onClick: function () {
+        showGrid = !showGrid;
+        btnGrid.classList.toggle("active", showGrid);
+        updateGridOverlay();
+        window.Ultima.Sound.click();
+      }
+    });
+
     var toolbar = el("div", { class: "app-toolbar" }, [
       toolBtns.pencil,
       toolBtns.eraser,
       toolBtns.bucket,
+      toolBtns.picker,
+      toolBtns.text,
+      toolBtns.select,
+      toolBtns.pan,
       btnPixelMode,
       sizeSelect,
       btnCanvasSize,
       el("button", { type: "button", class: "ui-btn", title: "Zoom out", text: "−", onClick: function () { stepZoom(-1); } }),
       btnZoomReset,
       el("button", { type: "button", class: "ui-btn", title: "Zoom in", text: "+", onClick: function () { stepZoom(1); } }),
+      btnGrid,
       btnUndo,
       btnRedo,
       el("button", {
@@ -1494,12 +2441,14 @@
         }
       }),
       pcImportInput,
+      btnAutoBackup,
       btnSaveSunPaint,
       el("button", {
         type: "button",
         class: "ui-btn",
         html: "&#128190; Save PNG",
         onClick: function () {
+          applyFloating();
           var dataUrl = flattenFrameToCanvas(frames[activeFrame]).toDataURL("image/png");
           var fname = "Doodle_" + (new Date().toTimeString().slice(0, 8).replace(/:/g, "")) + ".png";
           window.Ultima.FS.writeAsync("Pictures", fname, "image", dataUrl)
@@ -1514,6 +2463,17 @@
     ]);
 
     var swatches = el("div", { class: "paint-swatches" });
+    var customColorInput = el("input", {
+      type: "color",
+      class: "paint-custom-color",
+      value: color,
+      title: "Custom / Picked color",
+      onInput: function () {
+        syncPickedColorUI(customColorInput.value);
+        if (tool === "eraser") setActiveTool("pencil");
+      }
+    });
+    swatches.appendChild(customColorInput);
     var swatchBtns = PALETTE.map(function (hex) {
       var b = el("button", {
         type: "button",
@@ -1521,23 +2481,32 @@
         style: "background:" + hex,
         title: hex,
         onClick: function () {
-          color = hex;
+          syncPickedColorUI(hex);
           if (tool === "eraser") {
-            tool = "pencil";
-            toolBtns.pencil.classList.add("active");
-            toolBtns.eraser.classList.remove("active");
+            setActiveTool("pencil");
           }
-          swatchBtns.forEach(function (sb) { sb.classList.remove("active"); });
-          b.classList.add("active");
         }
       });
       swatches.appendChild(b);
       return b;
     });
 
+    var btnBgToggle = el("button", {
+      type: "button",
+      class: "ui-btn",
+      text: "BG: White",
+      title: "Switch background between solid White and Transparent (for PNG/GIF export)",
+      onClick: function () {
+        bgTransparent = !bgTransparent;
+        renderFrame();
+        window.Ultima.Sound.click();
+      }
+    });
+
     var layerBtns = [];
     var eyeBtns = [];
     var layerBar = el("div", { class: "paint-layer-bar" }, [
+      btnBgToggle,
       el("span", { text: "Layers:", style: "font-weight:800;font-size:11px;color:var(--text-muted);" })
     ]);
     [0, 1, 2].forEach(function (li) {
@@ -1547,6 +2516,7 @@
         text: "L" + (li + 1),
         title: "Draw on Layer " + (li + 1) + (li === 0 ? " (Back)" : li === 2 ? " (Front)" : " (Middle)"),
         onClick: function () {
+          applyFloating();
           activeLayer = li;
           updateLayerButtons();
           window.Ultima.Sound.click();
@@ -1569,6 +2539,10 @@
     });
 
     function updateLayerButtons() {
+      if (btnBgToggle) {
+        btnBgToggle.textContent = bgTransparent ? "BG: Transp" : "BG: White";
+        btnBgToggle.classList.toggle("active", bgTransparent);
+      }
       layerBtns.forEach(function (b, idx) {
         b.classList.toggle("active", idx === activeLayer);
       });
@@ -1580,7 +2554,14 @@
     var frameScroll = el("div", { class: "paint-frame-scroll" });
     var frameCounter = el("span", { class: "paint-frame-counter" });
 
-    function renderFrameStrip() {
+    function renderFrameStrip(forceRebuild) {
+      if (!forceRebuild && frameScroll.children.length === frames.length) {
+        Array.prototype.forEach.call(frameScroll.children, function (btn, idx) {
+          btn.classList.toggle("active", idx === activeFrame);
+        });
+        frameCounter.textContent = "F" + (activeFrame + 1) + "/" + frames.length;
+        return;
+      }
       frameScroll.innerHTML = "";
       frames.forEach(function (_, idx) {
         var b = el("button", {
@@ -1589,6 +2570,7 @@
           text: "F" + (idx + 1),
           onClick: function () {
             stopPlay();
+            applyFloating();
             activeFrame = idx;
             renderFrame();
             window.Ultima.Sound.click();
@@ -1597,6 +2579,22 @@
         frameScroll.appendChild(b);
       });
       frameCounter.textContent = "F" + (activeFrame + 1) + "/" + frames.length;
+    }
+
+    function moveActiveFrameTo(newIdx) {
+      stopPlay();
+      applyFloating();
+      var target = Math.max(0, Math.min(frames.length - 1, newIdx));
+      if (target === activeFrame) return;
+      var moved = frames.splice(activeFrame, 1)[0];
+      frames.splice(target, 0, moved);
+      activeFrame = target;
+      undoStack = [];
+      redoStack = [];
+      updateUndoRedoUI();
+      renderFrameStrip(true);
+      renderFrame();
+      window.Ultima.Sound.click();
     }
 
     var btnAddFrame = el("button", {
@@ -1612,6 +2610,7 @@
         }
         frames.splice(activeFrame + 1, 0, createBlankFrame());
         activeFrame = activeFrame + 1;
+        renderFrameStrip(true);
         renderFrame();
         window.Ultima.Sound.click();
       }
@@ -1630,6 +2629,7 @@
         }
         frames.splice(activeFrame + 1, 0, cloneFrame(frames[activeFrame]));
         activeFrame = activeFrame + 1;
+        renderFrameStrip(true);
         renderFrame();
         window.Ultima.Sound.click();
       }
@@ -1649,8 +2649,127 @@
         frames.splice(activeFrame, 1);
         activeFrame = Math.min(activeFrame, frames.length - 1);
         undoStack = [];
+        renderFrameStrip(true);
         renderFrame();
         window.Ultima.Sound.close();
+      }
+    });
+
+    var btnMoveLeft = el("button", {
+      type: "button", class: "ui-btn", html: "&#9664;", title: "Move frame left",
+      onClick: function () { moveActiveFrameTo(activeFrame - 1); }
+    });
+    var btnMoveRight = el("button", {
+      type: "button", class: "ui-btn", html: "&#9654;", title: "Move frame right",
+      onClick: function () { moveActiveFrameTo(activeFrame + 1); }
+    });
+    var btnMoveEnd = el("button", {
+      type: "button", class: "ui-btn", html: "&#9197;", title: "Move frame to end",
+      onClick: function () { moveActiveFrameTo(frames.length - 1); }
+    });
+
+    var audioFileInput = el("input", {
+      type: "file",
+      accept: "audio/*",
+      style: "display:none",
+      onChange: function (e) {
+        var f = e.target.files && e.target.files[0];
+        if (!f) return;
+        var reader = new FileReader();
+        reader.onload = function () {
+          animAudio = { name: f.name, dataUrl: reader.result };
+          updateAudioUI();
+          window.Ultima.Sound.save();
+          window.Ultima.OS.toast("Loaded animation audio: " + f.name);
+        };
+        reader.readAsDataURL(f);
+        audioFileInput.value = "";
+      }
+    });
+
+    var audioStatusLbl = el("span", { style: "font-weight:700;color:#5c3818;" });
+    var btnAudioMute = el("button", {
+      type: "button",
+      class: "ui-btn",
+      text: "Mute",
+      onClick: function () {
+        audioMuted = !audioMuted;
+        btnAudioMute.classList.toggle("active", audioMuted);
+        btnAudioMute.textContent = audioMuted ? "Muted" : "Mute";
+        if (audioMuted) stopAnimAudio();
+      }
+    });
+    var audioBar = el("div", { class: "paint-audio-bar hidden" });
+
+    function updateAudioUI() {
+      audioStatusLbl.textContent = animAudio ? ("Track: " + animAudio.name) : "No audio loaded";
+    }
+
+    function refreshAudioBar() {
+      audioBar.innerHTML = "";
+      audioBar.appendChild(audioStatusLbl);
+      audioBar.appendChild(el("button", {
+        type: "button",
+        class: "ui-btn ui-btn-primary",
+        html: "&#128193; From Computer",
+        onClick: function () { audioFileInput.click(); }
+      }));
+      var musicFiles = window.Ultima.FS.list("Music").filter(function (f) { return f.type === "audio"; });
+      if (musicFiles.length) {
+        audioBar.appendChild(el("span", { text: "Music/:", style: "font-weight:700;" }));
+        musicFiles.slice(0, 6).forEach(function (mf) {
+          audioBar.appendChild(el("button", {
+            type: "button",
+            class: "ui-btn",
+            text: mf.name,
+            onClick: function () {
+              window.Ultima.FS.readAsync(mf.id).then(function (full) {
+                if (!full || !full.content) return;
+                animAudio = { name: full.name, dataUrl: full.content };
+                updateAudioUI();
+                window.Ultima.Sound.save();
+                window.Ultima.OS.toast("Loaded " + full.name + " onto animation track!");
+              });
+            }
+          }));
+        });
+      }
+      audioBar.appendChild(btnAudioMute);
+      if (animAudio) {
+        audioBar.appendChild(el("button", {
+          type: "button",
+          class: "ui-btn ui-btn-danger",
+          text: "× Clear",
+          onClick: function () {
+            stopAnimAudio();
+            animAudio = null;
+            updateAudioUI();
+            refreshAudioBar();
+          }
+        }));
+      }
+      audioBar.appendChild(el("button", {
+        type: "button",
+        class: "ui-btn",
+        style: "margin-left:auto;",
+        text: "Close",
+        onClick: function () { audioBar.classList.add("hidden"); }
+      }));
+    }
+
+    var btnAudioToggle = el("button", {
+      type: "button",
+      class: "ui-btn",
+      html: "&#127925; Audio",
+      title: "Import a single audio track synced to Frame 1",
+      onClick: function () {
+        if (audioBar.classList.contains("hidden")) {
+          refreshAudioBar();
+          audioBar.classList.remove("hidden");
+        } else {
+          audioBar.classList.add("hidden");
+        }
+        window.Ultima.Sound.click();
       }
     });
 
@@ -1660,21 +2779,32 @@
       btnAddFrame,
       btnDupFrame,
       btnDelFrame,
+      btnMoveLeft,
+      btnMoveRight,
+      btnMoveEnd,
       fpsSelect,
       btnOnion,
+      btnAudioToggle,
       btnPlay
     ]);
 
     container.appendChild(
       el("div", { class: "paint-layout" }, [
         toolbar,
+        recoveryBar,
         sizeBar,
+        textBar,
+        transformBar,
         importBar,
+        audioBar,
+        audioFileInput,
         stageWrap,
         layerBar,
         el("div", { class: "paint-bottom" }, [swatches, flipStrip])
       ])
     );
+
+    updateAudioUI();
 
     var resizeObserver = null;
     if (typeof ResizeObserver === "function") {
@@ -1687,11 +2817,22 @@
     updateSmoothingClasses();
     updateUndoRedoUI();
     renderFrame();
+    checkRecoverySnapshot();
     requestAnimationFrame(fitCanvasToStage);
+
+    autosaveTimer = setInterval(function () {
+      if (!isDirty || playing) return;
+      isDirty = false;
+      writeRecoverySnapshot();
+      if (autoBackupFile) saveBlenderBackupFile();
+    }, 35000);
 
     if (activeProjectId) {
       window.Ultima.FS.readAsync(activeProjectId).then(function (full) {
-        if (full && full.content) loadSunPaintProject(full.content);
+        if (full && full.content) {
+          lastProjectName = full.name || lastProjectName;
+          loadSunPaintProject(full.content);
+        }
       }).catch(function (err) {
         window.Ultima.OS.toast(err.message);
       });
@@ -1699,6 +2840,9 @@
 
     return function () {
       stopPlay();
+      if (autosaveTimer) { clearInterval(autosaveTimer); autosaveTimer = null; }
+      window.removeEventListener("pointermove", onSelectWinMove);
+      window.removeEventListener("pointerup", onSelectWinUp);
       if (resizeObserver) resizeObserver.disconnect();
       else window.removeEventListener("resize", fitCanvasToStage);
     };
@@ -1818,6 +2962,10 @@
     var activeId = (args && args.fileId) || null;
     var isPlaying = false;
     var audioEl = null;
+    var mediaSource = null;
+    var mediaAnalyser = null;
+    var freqData = null;
+    var waveData = null;
     var vizRaf = null;
     var bars = new Array(24).fill(0.1);
     var loopMode = "all"; // "off" | "one" | "all"
@@ -1943,6 +3091,14 @@
     function stopAll() {
       isPlaying = false;
       window.Ultima.Sound.stopSong();
+      if (mediaSource) {
+        try { mediaSource.disconnect(); } catch (e) {}
+        mediaSource = null;
+      }
+      if (mediaAnalyser) {
+        try { mediaAnalyser.disconnect(); } catch (e) {}
+        mediaAnalyser = null;
+      }
       if (audioEl) {
         audioEl.pause();
         audioEl = null;
@@ -2003,6 +3159,20 @@
             audioEl.volume = window.Ultima.Sound.getVolume();
             audioEl.loop = loopMode === "one";
             audioEl.onended = handleTrackEnded;
+            try {
+              var ac = window.Ultima.Sound.getContext && window.Ultima.Sound.getContext();
+              if (ac && typeof ac.createMediaElementSource === "function" && typeof ac.createAnalyser === "function") {
+                mediaSource = ac.createMediaElementSource(audioEl);
+                mediaAnalyser = ac.createAnalyser();
+                mediaAnalyser.fftSize = 256;
+                mediaAnalyser.smoothingTimeConstant = 0.78;
+                mediaSource.connect(mediaAnalyser);
+                mediaAnalyser.connect((window.Ultima.Sound.getMasterBus && window.Ultima.Sound.getMasterBus()) || ac.destination);
+              }
+            } catch (anaErr) {
+              mediaSource = null;
+              mediaAnalyser = null;
+            }
             audioEl.play().catch(function () {
               window.Ultima.OS.toast("Could not play this media format.");
               stopAll();
@@ -2091,23 +3261,107 @@
     function drawViz() {
       var w = vizCanvas.width, h = vizCanvas.height;
       vCtx.clearRect(0, 0, w, h);
-      var energy = isPlaying ? Math.max(0.28, window.Ultima.Sound.getLevel() || 0.5) : 0.06;
+      var analyser = audioEl
+        ? mediaAnalyser
+        : (window.Ultima.Sound.getActiveSong && window.Ultima.Sound.getActiveSong() && window.Ultima.Sound.getAnalyser
+            ? window.Ultima.Sound.getAnalyser()
+            : null);
       var bw = w / bars.length;
-      for (var i = 0; i < bars.length; i++) {
-        var target = isPlaying
-          ? (0.18 + Math.abs(Math.sin(Date.now() * 0.006 + i * 0.55)) * energy * 0.82)
-          : 0.06;
-        bars[i] += (target - bars[i]) * 0.28;
-        var bh = Math.max(4, bars[i] * (h - 6));
-        var grad = vCtx.createLinearGradient(0, h - bh, 0, h);
-        grad.addColorStop(0, "#ffe46b");
-        grad.addColorStop(0.6, "#f5a623");
-        grad.addColorStop(1, "#4c9a42");
-        vCtx.fillStyle = grad;
-        vCtx.fillRect(i * bw + 2, h - bh, bw - 4, bh);
+
+      if (isPlaying && analyser && typeof analyser.getByteFrequencyData === "function") {
+        if (!freqData || freqData.length !== analyser.frequencyBinCount) {
+          freqData = new Uint8Array(analyser.frequencyBinCount);
+        }
+        analyser.getByteFrequencyData(freqData);
+        var binStep = Math.max(1, Math.floor(freqData.length / bars.length));
+        for (var i = 0; i < bars.length; i++) {
+          var sum = 0;
+          for (var k = 0; k < binStep; k++) {
+            sum += freqData[Math.min(freqData.length - 1, i * binStep + k)] || 0;
+          }
+          var norm = (sum / binStep) / 255;
+          bars[i] += (Math.max(0.06, norm) - bars[i]) * 0.45;
+          var bh = Math.max(3, bars[i] * (h - 8));
+          var grad = vCtx.createLinearGradient(0, h - bh, 0, h);
+          grad.addColorStop(0, "#ffe46b");
+          grad.addColorStop(0.6, "#f5a623");
+          grad.addColorStop(1, "#4c9a42");
+          vCtx.fillStyle = grad;
+          vCtx.fillRect(i * bw + 2, h - bh, bw - 4, bh);
+        }
+
+        if (typeof analyser.getByteTimeDomainData === "function") {
+          if (!waveData || waveData.length !== analyser.fftSize) {
+            waveData = new Uint8Array(analyser.fftSize);
+          }
+          analyser.getByteTimeDomainData(waveData);
+          vCtx.save();
+          vCtx.strokeStyle = "#fff3b0";
+          vCtx.lineWidth = 1.6;
+          vCtx.shadowColor = "#ffe066";
+          vCtx.shadowBlur = 4;
+          vCtx.beginPath();
+          for (var wi = 0; wi < waveData.length; wi++) {
+            var wx = (wi / (waveData.length - 1)) * w;
+            var wy = (waveData[wi] / 255) * (h - 6) + 3;
+            if (wi === 0) vCtx.moveTo(wx, wy);
+            else vCtx.lineTo(wx, wy);
+          }
+          vCtx.stroke();
+          vCtx.restore();
+        }
+      } else {
+        for (var j = 0; j < bars.length; j++) {
+          bars[j] += (0.06 - bars[j]) * 0.18;
+          var rbh = Math.max(3, bars[j] * (h - 6));
+          var rgrad = vCtx.createLinearGradient(0, h - rbh, 0, h);
+          rgrad.addColorStop(0, "#ffe46b");
+          rgrad.addColorStop(0.6, "#f5a623");
+          rgrad.addColorStop(1, "#4c9a42");
+          vCtx.fillStyle = rgrad;
+          vCtx.fillRect(j * bw + 2, h - rbh, bw - 4, rbh);
+        }
+        vCtx.strokeStyle = "rgba(255, 243, 176, 0.35)";
+        vCtx.lineWidth = 1;
+        vCtx.beginPath();
+        vCtx.moveTo(0, h / 2);
+        vCtx.lineTo(w, h / 2);
+        vCtx.stroke();
       }
       vizRaf = requestAnimationFrame(drawViz);
     }
+
+    var addSongInput = el("input", {
+      type: "file",
+      accept: "audio/*,video/*",
+      multiple: "multiple",
+      style: "display:none",
+      onChange: function (e) {
+        var picked = Array.prototype.slice.call(e.target.files || []);
+        picked.forEach(function (bf) {
+          window.Ultima.FS.importBrowserFile("Music", bf, function (saved) {
+            if (!saved) return;
+            window.Ultima.Sound.save();
+            if (activePlaylistId !== "all") {
+              var pl = playlists.find(function (p) { return p.id === activePlaylistId; });
+              if (pl) {
+                if (pl.trackNames.indexOf(saved.name) === -1) {
+                  pl.trackNames.push(saved.name);
+                  savePlaylists();
+                  renderPlaylistBar();
+                }
+                renderPlaylist();
+                window.Ultima.OS.toast("Added '" + saved.name + "' to Music/ & '" + pl.name + "'!");
+                return;
+              }
+            }
+            renderPlaylist();
+            window.Ultima.OS.toast("Imported '" + saved.name + "' to UltimaOS/Music/!");
+          });
+        });
+        addSongInput.value = "";
+      }
+    });
 
     container.appendChild(
       el("div", { class: "media-layout" }, [
@@ -2138,6 +3392,14 @@
         ]),
         el("div", { class: "media-pl-bar" }, [
           plSelect,
+          el("button", {
+            type: "button",
+            class: "ui-btn ui-btn-primary",
+            text: "+ Add Song",
+            title: "Import audio files to Music/ (and active playlist if one is open)",
+            onClick: function () { addSongInput.click(); }
+          }),
+          addSongInput,
           el("button", {
             type: "button",
             class: "ui-btn",
@@ -2213,7 +3475,7 @@
         var themes = [
           { id: "sunflower-sky", name: "Sunflower Sky", bg: "linear-gradient(90deg, #2b83e3, #f7c948)" },
           { id: "golden-meadow", name: "Golden Meadow", bg: "linear-gradient(90deg, #4c9a42, #f4c14e)" },
-          { id: "dsi-classic", name: "DSi Classic", bg: "linear-gradient(90deg, #edf2f7, #4ca3e3)" }
+          { id: "dsi-classic", name: "SunPocket Classic", bg: "linear-gradient(90deg, #edf2f7, #4ca3e3)" }
         ];
         var themeGrid = el("div", { class: "theme-grid" });
         themes.forEach(function (th) {
@@ -2287,19 +3549,36 @@
               el("button", {
                 type: "button",
                 class: "ui-btn" + (window.Ultima.OS.getMode() === "xp" ? " active" : ""),
-                text: "XP Desktop",
+                text: "Desktop",
                 onClick: function () { window.Ultima.OS.setMode("xp"); }
               }),
               el("button", {
                 type: "button",
                 class: "ui-btn" + (window.Ultima.OS.getMode() === "dsi" ? " active" : ""),
-                text: "DSi Handheld",
+                text: "Mobile",
                 onClick: function () { window.Ultima.OS.setMode("dsi"); }
+              }),
+              el("button", {
+                type: "button",
+                class: "ui-btn",
+                disabled: "disabled",
+                title: "Steam Deck & Gamepad mode coming soon!",
+                text: "Console (Soon)"
               })
             ])
           ]),
           el("div", { class: "settings-row" }, [
             el("span", { text: "UI Sound Effects & Boot Chime:" }),
+            el("button", {
+              type: "button",
+              class: "ui-btn",
+              text: "Reset Desktop Icon Positions",
+              onClick: function () {
+                if (window.Ultima.OS && window.Ultima.OS.resetDesktopLayout) {
+                  window.Ultima.OS.resetDesktopLayout();
+                }
+              }
+            }),
             el("button", {
               type: "button",
               class: "ui-btn" + (s.soundEnabled ? " active" : ""),
@@ -2403,7 +3682,7 @@
             class: "drive-setup-banner",
             html:
               "<b>Heads up:</b> Google Sign-In doesn't work when opened directly via <code>file://</code>.<br/>" +
-              "To connect your real Google Drive, double-click <b><code>Start UltimaOS (v2).bat</code></b> inside the <code>v2/</code> folder so it opens at <code>http://localhost:8080</code>!"
+              "To connect your real Google Drive, double-click <b><code>Start UltimaOS (v3).bat</code></b> inside the <code>v3/</code> folder so it opens at <code>http://localhost:8080</code>!"
           }));
         }
 
@@ -2534,24 +3813,6 @@
               "<li>Copy the generated <b>Client ID</b>, paste it above, and click <b>Sign in with Google</b>!</li>"
           })
         ]));
-
-        body.appendChild(el("div", { class: "settings-card" }, [
-          el("h3", { text: "Coming Soon — Big Studio Cartridges" }),
-          el("div", { class: "roadmap-grid" }, [
-            el("div", {
-              class: "roadmap-card",
-              html: "<b>&#127916; SunMovie Maker</b><br/>Timeline clip cutter, classic blue title cards, video export."
-            }),
-            el("div", {
-              class: "roadmap-card",
-              html: "<b>&#127929; VoxDAW Synth (LIVE!)</b><br/>Multi-track piano roll + formant &amp; custom vocal sample synth + WAV export!"
-            }),
-            el("div", {
-              class: "roadmap-card",
-              html: "<b>&#129482; PolyStudio 3D</b><br/>Scaled-back low-poly modeler &amp; MMD-style bone posing animator."
-            })
-          ])
-        ]));
       }
     }
 
@@ -2560,6 +3821,53 @@
     renderTabBar();
     renderBody();
   }
+
+  function renderModuleApp(globalKey, scriptPath, container, args) {
+    if (window.Ultima[globalKey] && typeof window.Ultima[globalKey].render === "function") {
+      return window.Ultima[globalKey].render(container, args);
+    }
+    var msg = el("div", {
+      class: "app-error-box",
+      text: "Loading " + globalKey + "..."
+    });
+    container.appendChild(msg);
+    var activeCleanup = null;
+    var cancelled = false;
+    var script = document.createElement("script");
+    script.src = scriptPath;
+    script.onload = function () {
+      if (cancelled) return;
+      if (window.Ultima[globalKey] && typeof window.Ultima[globalKey].render === "function") {
+        container.innerHTML = "";
+        try {
+          var c = window.Ultima[globalKey].render(container, args);
+          if (typeof c === "function") activeCleanup = c;
+        } catch (err) {
+          container.innerHTML = "";
+          container.appendChild(el("div", {
+            class: "app-error-box",
+            text: "Could not start " + globalKey + ": " + (err && err.message ? err.message : String(err))
+          }));
+        }
+      } else {
+        msg.textContent = "Could not load " + globalKey + ". Please hard-refresh the page (Ctrl+Shift+R).";
+      }
+    };
+    script.onerror = function () {
+      if (cancelled) return;
+      msg.textContent = "Missing " + scriptPath + "! Make sure you uploaded all files from v3/js/, then refresh.";
+    };
+    document.head.appendChild(script);
+    return function () {
+      cancelled = true;
+      if (activeCleanup) {
+        try { activeCleanup(); } catch (e) {}
+      }
+    };
+  }
+
+  window.Ultima.openFile = openFileInApp;
+  window.Ultima.Icons = ICONS;
 
   window.Ultima.Apps = {
     explorer: {
@@ -2593,7 +3901,37 @@
       iconSvg: ICONS.voxdaw,
       defaultSize: { w: 780, h: 520 },
       render: function (container, args) {
-        return window.Ultima.VoxDAW.render(container, args);
+        return renderModuleApp("VoxDAW", "js/voxdaw.js?v=3.5", container, args);
+      }
+    },
+    ssmm: {
+      id: "ssmm",
+      name: "SSMM",
+      tagline: "SunSoft Movie Maker — clips, FX, titles, GIF & video!",
+      iconSvg: ICONS.ssmm,
+      defaultSize: { w: 880, h: 580 },
+      render: function (container, args) {
+        return renderModuleApp("SSMM", "js/ssmm.js?v=3.5", container, args);
+      }
+    },
+    meadow3d: {
+      id: "meadow3d",
+      name: "Meadow3D",
+      tagline: "Low-poly 3D modeler, posing, keyframes, GIF & .OBJ!",
+      iconSvg: ICONS.meadow3d,
+      defaultSize: { w: 880, h: 580 },
+      render: function (container, args) {
+        return renderModuleApp("Meadow3D", "js/meadow3d.js?v=3.5", container, args);
+      }
+    },
+    sunscreen: {
+      id: "sunscreen",
+      name: "Sunscreen",
+      tagline: "In-page screen recorder (UltimaOS video & audio only!)",
+      iconSvg: ICONS.sunscreen,
+      defaultSize: { w: 470, h: 480 },
+      render: function (container, args) {
+        return renderModuleApp("Sunscreen", "js/sunscreen.js?v=3.5", container, args);
       }
     },
     photos: {

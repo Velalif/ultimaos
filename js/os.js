@@ -5,7 +5,10 @@
   window.Ultima = window.Ultima || {};
 
   var SETTINGS_KEY = "ultimaos_settings_v1";
-  var APP_ORDER = ["explorer", "notes", "paint", "photos", "media", "voxdaw", "minesweeper", "solitaire", "settings"];
+  var DESKTOP_PINS_KEY = "ultimaos_desktop_pins_v1";
+  var DESKTOP_LAYOUT_KEY = "ultimaos_desktop_layout_v1";
+  var APP_ORDER = ["explorer", "notes", "paint", "photos", "media", "voxdaw", "ssmm", "meadow3d", "sunscreen", "minesweeper", "solitaire", "settings"];
+  var DEFAULT_DESKTOP_IDS = ["explorer", "notes", "paint", "photos", "media", "settings", "recycle-bin"];
 
   var DEFAULT_SETTINGS = {
     theme: "sunflower-sky",
@@ -90,7 +93,7 @@
     document.body.classList.toggle("mode-xp", m === "xp");
     document.body.classList.toggle("mode-dsi", m === "dsi");
     var trayMode = document.getElementById("tray-mode-toggle");
-    if (trayMode) trayMode.textContent = m === "xp" ? "DSi" : "XP";
+    if (trayMode) trayMode.textContent = m === "xp" ? "Mobile" : "Desktop";
     closeStartMenu();
   }
 
@@ -160,6 +163,318 @@
   /* =====================================================================
      XP START MENU & DESKTOP ICONS
      ===================================================================== */
+  function loadDesktopPins() {
+    try {
+      var raw = localStorage.getItem(DESKTOP_PINS_KEY);
+      if (raw) {
+        var parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          var clean = parsed.filter(function (id) {
+            return id === "recycle-bin" || (window.Ultima.Apps && window.Ultima.Apps[id]);
+          });
+          if (clean.indexOf("recycle-bin") === -1) clean.push("recycle-bin");
+          return clean;
+        }
+      }
+    } catch (e) {}
+    return DEFAULT_DESKTOP_IDS.slice();
+  }
+
+  function saveDesktopPins(pins) {
+    try { localStorage.setItem(DESKTOP_PINS_KEY, JSON.stringify(pins)); } catch (e) {}
+  }
+
+  function loadDesktopLayout() {
+    try {
+      var raw = localStorage.getItem(DESKTOP_LAYOUT_KEY);
+      if (raw) {
+        var parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === "object") return parsed;
+      }
+    } catch (e) {}
+    return {};
+  }
+
+  function saveDesktopLayout(layout) {
+    try { localStorage.setItem(DESKTOP_LAYOUT_KEY, JSON.stringify(layout)); } catch (e) {}
+  }
+
+  function getDesktopBounds() {
+    var w = Math.max(240, window.innerWidth || 1024);
+    var h = Math.max(200, (window.innerHeight || 768) - 38);
+    return { w: w, h: h };
+  }
+
+  function clampIconPos(x, y) {
+    var b = getDesktopBounds();
+    return {
+      x: Math.max(8, Math.min(Math.max(8, b.w - 90), Math.round(x))),
+      y: Math.max(8, Math.min(Math.max(8, b.h - 94), Math.round(y)))
+    };
+  }
+
+  function getDefaultDesktopPos(id, idx) {
+    var b = getDesktopBounds();
+    if (id === "recycle-bin") {
+      return clampIconPos(b.w - 102, b.h - 104);
+    }
+    var step = 92;
+    var rows = Math.max(1, Math.floor((b.h - 28) / step));
+    var col = Math.floor(idx / rows);
+    var row = idx % rows;
+    return clampIconPos(14 + col * 92, 14 + row * step);
+  }
+
+  function getShortcutMeta(id) {
+    if (id === "recycle-bin") {
+      var binIcon = (window.Ultima.Icons && window.Ultima.Icons.recycleBin) ||
+        '<svg viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg"><rect x="13" y="13" width="22" height="28" rx="3" fill="#e8f1f8" stroke="#2d1b0b" stroke-width="2.4"/><rect x="10" y="9" width="28" height="5" rx="2" fill="#b7d2eb" stroke="#2d1b0b" stroke-width="2.2"/></svg>';
+      return { id: "recycle-bin", name: "Recycle Bin", iconSvg: binIcon };
+    }
+    var app = window.Ultima.Apps[id];
+    if (!app) return null;
+    return { id: id, name: app.name, iconSvg: app.iconSvg };
+  }
+
+  function launchDesktopShortcut(id) {
+    if (id === "recycle-bin") openApp("explorer", { folder: "Recycle Bin" });
+    else openApp(id);
+  }
+
+  function renderDesktopIcons() {
+    var iconsEl = document.getElementById("desktop-icons");
+    if (!iconsEl) return;
+    iconsEl.innerHTML = "";
+    var pins = loadDesktopPins();
+    var layout = loadDesktopLayout();
+    var lastIconTapId = null;
+    var lastIconTapTime = 0;
+    var appIdx = 0;
+
+    pins.forEach(function (id) {
+      var meta = getShortcutMeta(id);
+      if (!meta) return;
+      var saved = layout[id];
+      var pos = saved && typeof saved.x === "number" && typeof saved.y === "number"
+        ? clampIconPos(saved.x, saved.y)
+        : getDefaultDesktopPos(id, id === "recycle-bin" ? 0 : appIdx);
+      if (id !== "recycle-bin") appIdx++;
+
+      var iconBtn = document.createElement("button");
+      iconBtn.type = "button";
+      iconBtn.className = "desktop-icon";
+      iconBtn.setAttribute("data-shortcut-id", id);
+      iconBtn.style.left = pos.x + "px";
+      iconBtn.style.top = pos.y + "px";
+      iconBtn.innerHTML =
+        '<span class="desktop-icon-glyph">' + meta.iconSvg + "</span>" +
+        '<span class="desktop-icon-label">' + meta.name + "</span>";
+
+      var dragging = false;
+      var wasDragged = false;
+      var sx = 0, sy = 0, origX = pos.x, origY = pos.y;
+
+      iconBtn.addEventListener("pointerdown", function (e) {
+        if (e.button && e.button !== 0) return;
+        e.stopPropagation();
+        dragging = true;
+        wasDragged = false;
+        sx = e.clientX;
+        sy = e.clientY;
+        origX = parseFloat(iconBtn.style.left) || pos.x;
+        origY = parseFloat(iconBtn.style.top) || pos.y;
+        try { iconBtn.setPointerCapture(e.pointerId); } catch (err) {}
+      });
+
+      iconBtn.addEventListener("pointermove", function (e) {
+        if (!dragging) return;
+        var dx = e.clientX - sx;
+        var dy = e.clientY - sy;
+        if (!wasDragged && Math.hypot(dx, dy) > 5) {
+          wasDragged = true;
+          iconBtn.classList.add("is-dragging");
+        }
+        if (wasDragged) {
+          var next = clampIconPos(origX + dx, origY + dy);
+          iconBtn.style.left = next.x + "px";
+          iconBtn.style.top = next.y + "px";
+        }
+      });
+
+      function endIconDrag() {
+        if (!dragging) return;
+        dragging = false;
+        iconBtn.classList.remove("is-dragging");
+        if (wasDragged) {
+          var snapped = clampIconPos(
+            Math.round((parseFloat(iconBtn.style.left) || origX) / 16) * 16,
+            Math.round((parseFloat(iconBtn.style.top) || origY) / 16) * 16
+          );
+          iconBtn.style.left = snapped.x + "px";
+          iconBtn.style.top = snapped.y + "px";
+          var curLayout = loadDesktopLayout();
+          curLayout[id] = snapped;
+          saveDesktopLayout(curLayout);
+        }
+      }
+      iconBtn.addEventListener("pointerup", endIconDrag);
+      iconBtn.addEventListener("pointercancel", endIconDrag);
+
+      iconBtn.addEventListener("click", function (e) {
+        e.stopPropagation();
+        if (wasDragged) {
+          wasDragged = false;
+          return;
+        }
+        var now = Date.now();
+        if (lastIconTapId === id && now - lastIconTapTime < 450) {
+          lastIconTapId = null;
+          lastIconTapTime = 0;
+          launchDesktopShortcut(id);
+          return;
+        }
+        lastIconTapId = id;
+        lastIconTapTime = now;
+        var all = iconsEl.querySelectorAll(".desktop-icon");
+        all.forEach(function (el) { el.classList.remove("selected"); });
+        iconBtn.classList.add("selected");
+        window.Ultima.Sound.click();
+      });
+
+      iconsEl.appendChild(iconBtn);
+    });
+  }
+
+  function clampAllDesktopIcons() {
+    var iconsEl = document.getElementById("desktop-icons");
+    if (!iconsEl) return;
+    iconsEl.querySelectorAll(".desktop-icon").forEach(function (el) {
+      var x = parseFloat(el.style.left);
+      var y = parseFloat(el.style.top);
+      if (isNaN(x) || isNaN(y)) return;
+      var c = clampIconPos(x, y);
+      el.style.left = c.x + "px";
+      el.style.top = c.y + "px";
+    });
+  }
+
+  function toggleDesktopPin(appId) {
+    if (!appId || !window.Ultima.Apps[appId]) return;
+    var pins = loadDesktopPins();
+    var idx = pins.indexOf(appId);
+    if (idx !== -1) {
+      pins.splice(idx, 1);
+      toast("Removed " + window.Ultima.Apps[appId].name + " from Desktop.");
+    } else {
+      var binIdx = pins.indexOf("recycle-bin");
+      if (binIdx !== -1) pins.splice(binIdx, 0, appId);
+      else pins.push(appId);
+      toast("Pinned " + window.Ultima.Apps[appId].name + " to Desktop!");
+    }
+    saveDesktopPins(pins);
+    renderDesktopIcons();
+    var searchEl = document.getElementById("start-search-input");
+    renderStartMenuList(searchEl ? searchEl.value : "");
+    window.Ultima.Sound.click();
+  }
+
+  function resetDesktopLayout() {
+    try { localStorage.removeItem(DESKTOP_LAYOUT_KEY); } catch (e) {}
+    renderDesktopIcons();
+    toast("Desktop icon positions reset!");
+    window.Ultima.Sound.click();
+  }
+
+  function renderStartMenuList(query) {
+    var startApps = document.getElementById("start-apps-list");
+    if (!startApps) return;
+    startApps.innerHTML = "";
+    var q = String(query || "").trim().toLowerCase();
+    var pins = loadDesktopPins();
+    var anyRendered = false;
+
+    APP_ORDER.forEach(function (id) {
+      var app = window.Ultima.Apps[id];
+      if (!app) return;
+      if (q && app.name.toLowerCase().indexOf(q) === -1 && (app.tagline || "").toLowerCase().indexOf(q) === -1) {
+        return;
+      }
+      anyRendered = true;
+      var isPinned = pins.indexOf(id) !== -1;
+      var row = document.createElement("div");
+      row.className = "start-item-row";
+
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "start-item start-result-btn";
+      b.innerHTML =
+        '<span class="start-item-icon">' + app.iconSvg + "</span>" +
+        '<span class="start-item-text">' + app.name +
+        '<span class="start-item-sub">' + app.tagline + "</span></span>";
+      b.addEventListener("click", function () {
+        closeStartMenu();
+        openApp(id);
+      });
+
+      var pinBtn = document.createElement("button");
+      pinBtn.type = "button";
+      pinBtn.className = "start-pin-btn" + (isPinned ? " is-pinned" : "");
+      pinBtn.title = isPinned ? "Unpin from Desktop" : "Pin to Desktop";
+      pinBtn.innerHTML = "&#128204;";
+      pinBtn.addEventListener("click", function (e) {
+        e.stopPropagation();
+        toggleDesktopPin(id);
+      });
+
+      row.appendChild(b);
+      row.appendChild(pinBtn);
+      startApps.appendChild(row);
+    });
+
+    if (q && window.Ultima.FS && typeof window.Ultima.FS.list === "function") {
+      var files = window.Ultima.FS.list().filter(function (f) {
+        return f.folder !== "Recycle Bin" &&
+          (String(f.name || "").toLowerCase().indexOf(q) !== -1 ||
+           String(f.folder || "").toLowerCase().indexOf(q) !== -1);
+      }).slice(0, 12);
+
+      if (files.length) {
+        var hdr = document.createElement("div");
+        hdr.className = "start-section-label";
+        hdr.style.marginTop = "6px";
+        hdr.textContent = "Files";
+        startApps.appendChild(hdr);
+
+        files.forEach(function (file) {
+          anyRendered = true;
+          var fb = document.createElement("button");
+          fb.type = "button";
+          fb.className = "start-item start-result-btn";
+          var glyph = file.type === "image" ? "&#128444;" :
+            (file.type === "audio" || file.type === "synth") ? "&#127925;" :
+            file.type === "video" ? "&#127910;" : "&#128196;";
+          fb.innerHTML =
+            '<span class="start-item-icon">' + glyph + "</span>" +
+            '<span class="start-item-text">' + file.name +
+            '<span class="start-item-sub">UltimaOS/' + file.folder + "/</span></span>";
+          fb.addEventListener("click", function () {
+            closeStartMenu();
+            if (typeof window.Ultima.openFile === "function") window.Ultima.openFile(file);
+            else openApp("explorer", { folder: file.folder });
+          });
+          startApps.appendChild(fb);
+        });
+      }
+    }
+
+    if (!anyRendered) {
+      var empty = document.createElement("div");
+      empty.className = "start-search-empty";
+      empty.textContent = "No matching apps or files.";
+      startApps.appendChild(empty);
+    }
+  }
+
   function toggleStartMenu() {
     var menu = document.getElementById("start-menu");
     var btn = document.getElementById("start-btn");
@@ -168,6 +483,14 @@
     menu.classList.toggle("hidden", !isHidden);
     btn.classList.toggle("open", isHidden);
     btn.setAttribute("aria-expanded", String(isHidden));
+    if (isHidden) {
+      var searchEl = document.getElementById("start-search-input");
+      if (searchEl) searchEl.value = "";
+      renderStartMenuList("");
+      if (searchEl && getMode() === "xp") {
+        setTimeout(function () { try { searchEl.focus(); } catch (e) {} }, 20);
+      }
+    }
     window.Ultima.Sound.click();
   }
 
@@ -190,54 +513,8 @@
     var dsiLogo = document.getElementById("dsi-top-logo");
     if (dsiLogo) dsiLogo.innerHTML = window.Ultima.Logo.createStaticSVG(62);
 
-    // Desktop icons
-    var iconsEl = document.getElementById("desktop-icons");
-    if (iconsEl) {
-      iconsEl.innerHTML = "";
-      APP_ORDER.forEach(function (id) {
-        var app = window.Ultima.Apps[id];
-        var iconBtn = document.createElement("button");
-        iconBtn.type = "button";
-        iconBtn.className = "desktop-icon";
-        iconBtn.innerHTML =
-          '<span class="desktop-icon-glyph">' + app.iconSvg + "</span>" +
-          '<span class="desktop-icon-label">' + app.name + "</span>";
-
-        iconBtn.addEventListener("click", function (e) {
-          e.stopPropagation();
-          var all = iconsEl.querySelectorAll(".desktop-icon");
-          all.forEach(function (el) { el.classList.remove("selected"); });
-          iconBtn.classList.add("selected");
-          window.Ultima.Sound.click();
-        });
-        iconBtn.addEventListener("dblclick", function (e) {
-          e.stopPropagation();
-          openApp(id);
-        });
-        iconsEl.appendChild(iconBtn);
-      });
-    }
-
-    // Start menu apps
-    var startApps = document.getElementById("start-apps-list");
-    if (startApps) {
-      startApps.innerHTML = "";
-      APP_ORDER.forEach(function (id) {
-        var app = window.Ultima.Apps[id];
-        var b = document.createElement("button");
-        b.type = "button";
-        b.className = "start-item";
-        b.innerHTML =
-          '<span class="start-item-icon">' + app.iconSvg + "</span>" +
-          '<span class="start-item-text">' + app.name +
-          '<span class="start-item-sub">' + app.tagline + "</span></span>";
-        b.addEventListener("click", function () {
-          closeStartMenu();
-          openApp(id);
-        });
-        startApps.appendChild(b);
-      });
-    }
+    renderDesktopIcons();
+    renderStartMenuList("");
 
     // DSi tile grid
     var dsiGrid = document.getElementById("dsi-tile-grid");
@@ -296,7 +573,7 @@
     }
 
     // Reuse existing window for explorer/notes/settings? Allow fresh window for notes unless same fileId
-    if (!args && (appId === "settings" || appId === "media" || appId === "paint" || appId === "photos" || appId === "voxdaw" || appId === "minesweeper" || appId === "solitaire")) {
+    if (!args && (appId === "settings" || appId === "media" || appId === "paint" || appId === "photos" || appId === "voxdaw" || appId === "ssmm" || appId === "meadow3d" || appId === "sunscreen" || appId === "minesweeper" || appId === "solitaire")) {
       var existing = windows.find(function (w) { return w.appId === appId; });
       if (existing) {
         existing.minimized = false;
@@ -411,11 +688,9 @@
     };
     windows.push(winObj);
 
-    // Mount app
-    var cleanup = app.render(bodyEl, args);
-    if (typeof cleanup === "function") winObj.cleanup = cleanup;
-
-    // Controls
+    // Controls FIRST (so an app render error can NEVER create a stuck, unclosable window!)
+    var controlsWrap = titleBar.querySelector(".xp-window-controls");
+    controlsWrap.addEventListener("pointerdown", function (e) { e.stopPropagation(); });
     titleBar.querySelector(".xp-ctrl-min").addEventListener("click", function (e) {
       e.stopPropagation();
       winObj.minimized = true;
@@ -434,7 +709,7 @@
       closeWindow(id);
     });
     winEl.addEventListener("pointerdown", function () {
-      focusWindow(id);
+      if (activeWinId !== id) focusWindow(id);
     });
 
     // Dragging (mouse + touch)
@@ -442,7 +717,7 @@
     titleBar.addEventListener("pointerdown", function (e) {
       if (e.target.closest(".xp-window-controls") || winObj.maximized) return;
       dragging = true;
-      titleBar.setPointerCapture(e.pointerId);
+      try { titleBar.setPointerCapture(e.pointerId); } catch (err) {}
       startX = e.clientX;
       startY = e.clientY;
       origL = parseFloat(winEl.style.left) || 0;
@@ -463,9 +738,23 @@
     titleBar.addEventListener("pointercancel", endDrag);
 
     focusWindow(id);
+
+    // Mount app safely
+    try {
+      var cleanup = app.render(bodyEl, args);
+      if (typeof cleanup === "function") winObj.cleanup = cleanup;
+    } catch (err) {
+      bodyEl.innerHTML = "";
+      var errBox = document.createElement("div");
+      errBox.className = "app-error-box";
+      errBox.textContent = "Could not open " + app.name + ": " + (err && err.message ? err.message : String(err)) + " (Try hard-refreshing with Ctrl+Shift+R!)";
+      bodyEl.appendChild(errBox);
+    }
   }
 
   function focusWindow(id) {
+    var target = windows.find(function (w) { return w.id === id; });
+    if (activeWinId === id && target && !target.minimized) return;
     activeWinId = id;
     windows.forEach(function (w) {
       var isActive = w.id === id && !w.minimized;
@@ -532,8 +821,16 @@
     title.textContent = app.name;
     icon.innerHTML = app.iconSvg;
     body.innerHTML = "";
-    var cleanup = app.render(body, args);
-    if (typeof cleanup === "function") dsiModalCleanup = cleanup;
+    try {
+      var cleanup = app.render(body, args);
+      if (typeof cleanup === "function") dsiModalCleanup = cleanup;
+    } catch (err) {
+      body.innerHTML = "";
+      var errBox = document.createElement("div");
+      errBox.className = "app-error-box";
+      errBox.textContent = "Could not open " + app.name + ": " + (err && err.message ? err.message : String(err)) + " (Try refreshing the page!)";
+      body.appendChild(errBox);
+    }
     modal.classList.remove("hidden");
   }
 
@@ -679,6 +976,21 @@
       e.stopPropagation();
       toggleStartMenu();
     });
+    var startSearch = document.getElementById("start-search-input");
+    if (startSearch) {
+      startSearch.addEventListener("input", function () {
+        renderStartMenuList(startSearch.value);
+      });
+      startSearch.addEventListener("keydown", function (e) {
+        if (e.key === "Enter") {
+          var first = document.querySelector("#start-apps-list .start-result-btn");
+          if (first) {
+            e.preventDefault();
+            first.click();
+          }
+        }
+      });
+    }
     document.addEventListener("click", function (e) {
       var menu = document.getElementById("start-menu");
       if (menu && !menu.classList.contains("hidden") && !e.target.closest("#start-menu") && !e.target.closest("#start-btn")) {
@@ -746,7 +1058,13 @@
 
     window.addEventListener("resize", function () {
       if (!settings.modeOverride) applyMode();
+      clampAllDesktopIcons();
     });
+
+    // Restore any active Google Drive session silently so you stay signed in!
+    if (window.Ultima.Drive && typeof window.Ultima.Drive.restoreSession === "function") {
+      window.Ultima.Drive.restoreSession();
+    }
 
     // Start on the standby Power Button screen so Web Audio unlocks before boot!
     showPowerScreen(false);
@@ -777,7 +1095,7 @@
     saveSettings();
     applyMode();
     window.Ultima.Sound.click();
-    toast(mode === "dsi" ? "Switched to DSi Handheld Mode!" : "Switched to XP Desktop Mode!");
+    toast(mode === "dsi" ? "Switched to Mobile Mode!" : "Switched to Desktop Mode!");
   }
 
   function toggleSound() {
@@ -808,6 +1126,7 @@
     saveBootConfig: saveBootConfig,
     replayBoot: startBoot,
     powerOff: function () { showPowerScreen(true); },
+    resetDesktopLayout: resetDesktopLayout,
     toast: toast
   };
 
