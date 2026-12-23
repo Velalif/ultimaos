@@ -1792,6 +1792,7 @@ html[data-theme="golden-meadow"] .start-menu-right {
 
 .paint-canvas-stack {
   position: relative;
+  box-sizing: content-box;
   flex-shrink: 0;
   margin: auto;
   background: #ffffff;
@@ -3065,15 +3066,311 @@ html[data-theme="golden-meadow"] .start-menu-right {
   flex-shrink: 0;
 }
 
-.paint-grid-overlay {
+.paint-grid-canvas {
   position: absolute;
   inset: 0;
+  width: 100%;
+  height: 100%;
   z-index: 3;
   pointer-events: none;
-  background-image:
-    linear-gradient(to right, rgba(45, 27, 11, 0.26) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(45, 27, 11, 0.26) 1px, transparent 1px);
-  background-size: 16px 16px;
+}
+
+.paint-brush-size-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #5c3818;
+}
+
+.paint-timelapse-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  background: #fff3d1;
+  border-bottom: 1px solid #d9b45b;
+  flex-shrink: 0;
+  font-size: 11px;
+}
+
+.paint-tl-preview-canvas {
+  width: 96px;
+  height: 60px;
+  background: #ffffff;
+  border: 1.5px solid #5c3818;
+  border-radius: 3px;
+  object-fit: contain;
+}
+
+.paint-tl-count {
+  font-weight: 800;
+  color: #5c3818;
+  font-size: 11px;
+}
+
+/* =========================================================================
+   SunPaint Advance Embedded Frame
+   ========================================================================= */
+.spa-embed-wrap {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  background: #d4d7dc;
+}
+
+.spa-embed-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 3px 8px;
+  background: #e9ebef;
+  border-bottom: 1px solid #9ea5b0;
+  font-size: 11px;
+  color: #363e47;
+  flex-shrink: 0;
+}
+
+.spa-embed-frame {
+  flex: 1;
+  width: 100%;
+  height: 100%;
+  border: none;
+  background: #d4d7dc;
+}
+
+/* =========================================================================
+   Sunflower Media Player (SMP) — Classic Dark Blue & Gold Video Player
+   ========================================================================= */
+.smp-layout {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: #141c2b;
+  color: #e6eefc;
+}
+
+.smp-toolbar {
+  background: linear-gradient(180deg, #273858 0%, #1a263e 100%);
+  border-bottom: 1px solid #3c5480;
+}
+
+.smp-file-badge {
+  margin-left: auto;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(247, 201, 72, 0.16);
+  border: 1px solid #c99a2e;
+  color: #ffe28a;
+  font-size: 11px;
+  font-weight: 700;
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.smp-body {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.smp-stage-col {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.smp-stage {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle at center, #1d2c4a 0%, #090d16 100%);
+  min-height: 0;
+  overflow: hidden;
+  position: relative;
+}
+
+.smp-video {
+  max-width: 100%;
+  max-height: 100%;
+  background: #000000;
+  cursor: pointer;
+}
+
+.smp-empty {
+  text-align: center;
+  padding: 24px;
+  max-width: 340px;
+  color: #cfe0ff;
+}
+
+.smp-empty-icon {
+  font-size: 42px;
+  margin-bottom: 8px;
+}
+
+.smp-empty-title {
+  font-size: 16px;
+  font-weight: 900;
+  color: #ffe066;
+  margin-bottom: 6px;
+}
+
+.smp-empty-sub {
+  font-size: 12px;
+  line-height: 1.45;
+  opacity: 0.85;
+}
+
+.smp-transport {
+  padding: 6px 10px;
+  background: linear-gradient(180deg, #21304d 0%, #141e33 100%);
+  border-top: 1px solid #3c5480;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.smp-seek-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.smp-seek {
+  flex: 1;
+  accent-color: #f5b82e;
+}
+
+.smp-time {
+  font-family: Consolas, monospace;
+  font-size: 11px;
+  font-weight: 700;
+  color: #ffe28a;
+  min-width: 78px;
+  text-align: right;
+}
+
+.smp-ctrl-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+
+.smp-btn-play {
+  min-width: 76px;
+  background: linear-gradient(180deg, #ffe28a 0%, #f5b82e 100%);
+  border-color: #8f5c00;
+  color: #2d1b0b;
+}
+
+.smp-vol-wrap {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.smp-vol {
+  width: 74px;
+  accent-color: #f5b82e;
+}
+
+.smp-sidebar {
+  width: 196px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  background: #101725;
+  border-left: 1px solid #304469;
+  min-height: 0;
+}
+
+.smp-sidebar-head {
+  padding: 6px 8px;
+  font-size: 11px;
+  font-weight: 800;
+  color: #ffe066;
+  background: #1b2840;
+  border-bottom: 1px solid #304469;
+}
+
+.smp-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 5px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.smp-list-empty {
+  padding: 10px 6px;
+  font-size: 11px;
+  color: #9cb2d6;
+  line-height: 1.4;
+}
+
+.smp-list-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  text-align: left;
+  padding: 5px 6px;
+  border-radius: 4px;
+  border: 1px solid #2b3e61;
+  background: #192438;
+  color: #e6eefc;
+  cursor: pointer;
+}
+
+.smp-list-item:hover {
+  background: #233350;
+}
+
+.smp-list-item.active {
+  background: #2f5596;
+  border-color: #f5b82e;
+}
+
+.smp-list-icon {
+  font-size: 14px;
+  flex-shrink: 0;
+}
+
+.smp-list-info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.smp-list-name {
+  font-size: 11px;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.smp-list-folder {
+  font-size: 10px;
+  opacity: 0.7;
 }
 
 .paint-audio-bar {

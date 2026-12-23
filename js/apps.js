@@ -166,6 +166,19 @@
       '<circle cx="24" cy="24" r="16" fill="#f7c948" stroke="#5c3818" stroke-width="2.6" stroke-dasharray="6 4"/>' +
       '<circle cx="24" cy="24" r="11" fill="#ffe484" stroke="#5c3818" stroke-width="2.4"/>' +
       '<circle cx="24" cy="24" r="5" fill="#5c3818"/>' +
+      '</svg>',
+    smp:
+      '<svg viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg">' +
+      '<circle cx="24" cy="24" r="19" fill="#1e5799" stroke="#2d1b0b" stroke-width="2.6"/>' +
+      '<circle cx="24" cy="24" r="15" fill="none" stroke="#f7c948" stroke-width="2.2"/>' +
+      '<path d="M12 16c4-6 12-8 20-4" fill="none" stroke="#8fd0ff" stroke-width="3" stroke-linecap="round" opacity="0.7"/>' +
+      '<polygon points="19,15 19,33 34,24" fill="#ffe066" stroke="#2d1b0b" stroke-width="2" stroke-linejoin="round"/>' +
+      '</svg>',
+    sunpaintadv:
+      '<svg viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg">' +
+      '<rect x="6" y="6" width="36" height="36" rx="7" fill="#d9382e" stroke="#2d1b0b" stroke-width="2.6"/>' +
+      '<polygon points="24,11 27,19 35,17 31,24 37,29 29,30 27,37 22,31 15,35 17,27 11,24 18,20" fill="#ffe066" stroke="#2d1b0b" stroke-width="1.6" stroke-linejoin="round"/>' +
+      '<circle cx="24" cy="24" r="4" fill="#2d1b0b"/>' +
       '</svg>'
   };
 
@@ -175,15 +188,19 @@
       window.Ultima.OS.openApp("voxdaw", { fileId: file.id });
     } else if (/\.sunpaint$/i.test(file.name || "")) {
       window.Ultima.OS.openApp("paint", { fileId: file.id });
+    } else if (/\.spa$/i.test(file.name || "")) {
+      window.Ultima.OS.openApp("sunpaintadv", { fileId: file.id });
     } else if (/\.ssmm$/i.test(file.name || "")) {
       window.Ultima.OS.openApp("ssmm", { fileId: file.id });
     } else if (/\.m3d$/i.test(file.name || "")) {
       window.Ultima.OS.openApp("meadow3d", { fileId: file.id });
+    } else if (file.type === "video" || /\.(webm|mp4|mov|ogv|m4v)$/i.test(file.name || "")) {
+      window.Ultima.OS.openApp("smp", { fileId: file.id });
     } else if (file.type === "text") {
       window.Ultima.OS.openApp("notes", { fileId: file.id });
     } else if (file.type === "image") {
       window.Ultima.OS.openApp("photos", { fileId: file.id });
-    } else if (file.type === "synth" || file.type === "audio" || file.type === "video") {
+    } else if (file.type === "synth" || file.type === "audio") {
       window.Ultima.OS.openApp("media", { fileId: file.id });
     }
   }
@@ -296,6 +313,53 @@
       }
     });
 
+    function contentToBlob(file) {
+      var raw = file.content != null ? String(file.content) : "";
+      if (/^data:/i.test(raw)) {
+        var comma = raw.indexOf(",");
+        var head = comma >= 0 ? raw.slice(0, comma) : "";
+        var b64 = comma >= 0 ? raw.slice(comma + 1) : raw;
+        var mm = head.match(/data:([^;]+)/i);
+        var mime = (mm && mm[1]) || "application/octet-stream";
+        var bin = atob(b64);
+        var bytes = new Uint8Array(bin.length);
+        for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        return new Blob([bytes], { type: mime });
+      }
+      return new Blob([raw], { type: "text/plain;charset=utf-8" });
+    }
+
+    var btnExport = el("button", {
+      class: "ui-btn hidden",
+      type: "button",
+      html: "&#128228; Export File",
+      title: "Download selected file from UltimaOS onto this device",
+      onClick: function () {
+        if (!selectedId) return;
+        btnExport.disabled = true;
+        window.Ultima.FS.readAsync(selectedId)
+          .then(function (f) {
+            btnExport.disabled = false;
+            if (!f) return;
+            var blob = contentToBlob(f);
+            var url = URL.createObjectURL(blob);
+            var a = document.createElement("a");
+            a.href = url;
+            a.download = f.name || "export";
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+            window.Ultima.Sound.save();
+            window.Ultima.OS.toast("Exported " + f.name + " to your device!");
+          })
+          .catch(function (err) {
+            btnExport.disabled = false;
+            window.Ultima.OS.toast(err.message);
+          });
+      }
+    });
+
     var btnEmpty = el("button", {
       class: "ui-btn ui-btn-danger hidden",
       type: "button",
@@ -353,6 +417,7 @@
         onClick: function () { fileInput.click(); }
       }),
       fileInput,
+      btnExport,
       btnSync,
       btnOpen,
       btnRestore,
@@ -363,6 +428,7 @@
     function updateActionButtons() {
       var hasSel = !!selectedId && !!window.Ultima.FS.read(selectedId);
       btnOpen.classList.toggle("hidden", !hasSel || currentFolder === "Recycle Bin");
+      btnExport.classList.toggle("hidden", !hasSel);
       btnRestore.classList.toggle("hidden", !hasSel || currentFolder !== "Recycle Bin");
       btnDelete.classList.toggle("hidden", !hasSel);
       btnDelete.innerHTML = currentFolder === "Recycle Bin" ? "&#10060; Delete" : "&#128465; Move to Bin";
@@ -776,9 +842,17 @@
     var frames = [0, 1, 2, 3].map(createBlankFrame);
     var undoStack = [];
     var redoStack = [];
-    var ZOOM_STEPS = [0.5, 0.75, 1, 1.5, 2, 3, 4];
+    var ZOOM_STEPS = [0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4, 8, 16];
     var zoom = 1;
     var activeProjectId = (args && args.fileId) || null;
+    var hoverPos = null;
+
+    // Built-in Timelapse state
+    var timelapseOn = true;
+    var timelapseSteps = [];
+    var timelapseFps = 12;
+    var tlPlaying = false;
+    var tlTimer = null;
 
     var mainCanvas = el("canvas", { width: W, height: H, class: "pixel-mode" });
     var onionCanvas = el("canvas", { width: W, height: H, class: "paint-onion-canvas pixel-mode" });
@@ -830,8 +904,37 @@
       btnFlipH.disabled = !hasSelOrFloat;
       btnFlipV.disabled = !hasSelOrFloat;
       btnRot90.disabled = !hasSelOrFloat;
+      if (rotAngleInput) {
+        rotAngleInput.disabled = !hasSelOrFloat;
+        if (!selectDrag || selectDrag.mode !== "rotate") {
+          rotAngleInput.value = String(Math.round((floating && floating.rot) || 0));
+        }
+      }
       btnApplyFloat.classList.toggle("hidden", !floating);
       btnCancelFloat.classList.toggle("hidden", !floating && !selectionRect);
+    }
+
+    function toLocalFloating(pt, f) {
+      var cx = f.x + f.w / 2;
+      var cy = f.y + f.h / 2;
+      var rad = -((f.rot || 0) * Math.PI) / 180;
+      var dx = pt.x - cx;
+      var dy = pt.y - cy;
+      return {
+        x: dx * Math.cos(rad) - dy * Math.sin(rad),
+        y: dx * Math.sin(rad) + dy * Math.cos(rad)
+      };
+    }
+
+    function getRotateHandlePos(f) {
+      var cx = f.x + f.w / 2;
+      var cy = f.y + f.h / 2;
+      var rad = ((f.rot || 0) * Math.PI) / 180;
+      var dist = f.h / 2 + Math.max(12, Math.min(24, 18 / Math.max(0.25, zoom)));
+      return {
+        x: cx + Math.sin(rad) * dist,
+        y: cy - Math.cos(rad) * dist
+      };
     }
 
     function renderFloatingToCtx(targetCtx, f) {
@@ -842,9 +945,7 @@
       targetCtx.translate(cx, cy);
       if (f.rot) targetCtx.rotate((f.rot * Math.PI) / 180);
       targetCtx.scale(f.flipH ? -1 : 1, f.flipV ? -1 : 1);
-      var drawW = (f.rot % 180 !== 0) ? f.h : f.w;
-      var drawH = (f.rot % 180 !== 0) ? f.w : f.h;
-      targetCtx.drawImage(f.canvas, -drawW / 2, -drawH / 2, drawW, drawH);
+      targetCtx.drawImage(f.canvas, -f.w / 2, -f.h / 2, f.w, f.h);
       targetCtx.restore();
     }
 
@@ -852,23 +953,41 @@
       ovCtx.clearRect(0, 0, W, H);
       if (floating) {
         renderFloatingToCtx(ovCtx, floating);
+        var fcx = floating.x + floating.w / 2;
+        var fcy = floating.y + floating.h / 2;
+        var handleDist = Math.max(12, Math.min(24, 18 / Math.max(0.25, zoom)));
         ovCtx.save();
+        ovCtx.translate(fcx, fcy);
+        if (floating.rot) ovCtx.rotate((floating.rot * Math.PI) / 180);
         ovCtx.strokeStyle = "#1d6cd4";
         ovCtx.lineWidth = 1;
         ovCtx.setLineDash([4, 3]);
-        ovCtx.strokeRect(Math.round(floating.x) + 0.5, Math.round(floating.y) + 0.5, Math.round(floating.w), Math.round(floating.h));
+        ovCtx.strokeRect(-floating.w / 2, -floating.h / 2, floating.w, floating.h);
         ovCtx.setLineDash([]);
+        // Rotation stem + round handle
+        ovCtx.beginPath();
+        ovCtx.moveTo(0, -floating.h / 2);
+        ovCtx.lineTo(0, -floating.h / 2 - handleDist);
+        ovCtx.strokeStyle = "#2d6ec4";
+        ovCtx.lineWidth = 1.5;
+        ovCtx.stroke();
+        ovCtx.beginPath();
+        ovCtx.arc(0, -floating.h / 2 - handleDist, 5, 0, Math.PI * 2);
+        ovCtx.fillStyle = "#59c36a";
+        ovCtx.strokeStyle = "#1e3a1e";
+        ovCtx.fill();
+        ovCtx.stroke();
         // 4 corner scale handles
         [
-          [floating.x, floating.y],
-          [floating.x + floating.w, floating.y],
-          [floating.x, floating.y + floating.h],
-          [floating.x + floating.w, floating.y + floating.h]
+          [-floating.w / 2, -floating.h / 2],
+          [floating.w / 2, -floating.h / 2],
+          [-floating.w / 2, floating.h / 2],
+          [floating.w / 2, floating.h / 2]
         ].forEach(function (pt) {
           ovCtx.fillStyle = "#ffe066";
           ovCtx.strokeStyle = "#2d1b0b";
-          ovCtx.fillRect(Math.round(pt[0]) - 4, Math.round(pt[1]) - 4, 8, 8);
-          ovCtx.strokeRect(Math.round(pt[0]) - 4, Math.round(pt[1]) - 4, 8, 8);
+          ovCtx.fillRect(pt[0] - 4, pt[1] - 4, 8, 8);
+          ovCtx.strokeRect(pt[0] - 4, pt[1] - 4, 8, 8);
         });
         ovCtx.restore();
       } else if (lassoPoints && lassoPoints.length >= 2) {
@@ -894,6 +1013,15 @@
         ovCtx.strokeStyle = "#ffe066";
         ovCtx.lineDashOffset = 4;
         ovCtx.strokeRect(selectionRect.x + 0.5, selectionRect.y + 0.5, selectionRect.w, selectionRect.h);
+        ovCtx.restore();
+      } else if (!playing && hoverPos && (tool === "pencil" || tool === "eraser")) {
+        // Exact pixel-aligned brush preview centered right on the crosshair!
+        var px = Math.floor(hoverPos.x - (brushSize - 1) / 2);
+        var py = Math.floor(hoverPos.y - (brushSize - 1) / 2);
+        ovCtx.save();
+        ovCtx.strokeStyle = tool === "eraser" ? "#dc2626" : "rgba(45, 27, 11, 0.85)";
+        ovCtx.lineWidth = Math.max(0.5, 1 / Math.max(1, (canvasStack.clientWidth || W) / W));
+        ovCtx.strokeRect(px, py, brushSize, brushSize);
         ovCtx.restore();
       }
       updateTransformBarUI();
@@ -988,10 +1116,13 @@
 
     function snapshotCurrentToClipboard() {
       if (floating) {
+        var rad = ((floating.rot || 0) * Math.PI) / 180;
+        var bw = Math.max(1, Math.ceil(Math.abs(floating.w * Math.cos(rad)) + Math.abs(floating.h * Math.sin(rad))));
+        var bh = Math.max(1, Math.ceil(Math.abs(floating.w * Math.sin(rad)) + Math.abs(floating.h * Math.cos(rad))));
         var fc = document.createElement("canvas");
-        fc.width = Math.max(1, Math.round(floating.w));
-        fc.height = Math.max(1, Math.round(floating.h));
-        renderFloatingToCtx(fc.getContext("2d"), Object.assign({}, floating, { x: 0, y: 0, w: fc.width, h: fc.height }));
+        fc.width = bw;
+        fc.height = bh;
+        renderFloatingToCtx(fc.getContext("2d"), Object.assign({}, floating, { x: (bw - floating.w) / 2, y: (bh - floating.h) / 2 }));
         clipboardCanvas = fc;
         return true;
       }
@@ -1025,6 +1156,7 @@
       lassoPoints = null;
       isDirty = true;
       renderFrame();
+      captureTimelapseStep();
     }
 
     function cancelFloating() {
@@ -1057,30 +1189,35 @@
     }
 
     function drawPixelDot(g, x, y, size, fill, isErase) {
-      var half = Math.floor(size / 2);
+      var px = Math.floor(x - (size - 1) / 2);
+      var py = Math.floor(y - (size - 1) / 2);
       if (isErase) {
-        g.clearRect(Math.round(x) - half, Math.round(y) - half, size, size);
+        g.clearRect(px, py, size, size);
       } else {
         g.fillStyle = fill;
-        g.fillRect(Math.round(x) - half, Math.round(y) - half, size, size);
+        g.fillRect(px, py, size, size);
       }
     }
 
     function drawPixelLine(g, x0, y0, x1, y1, size, fill, isErase) {
-      // Integer Bresenham line algorithm for razor-sharp pixel edges
-      x0 = Math.round(x0); y0 = Math.round(y0);
-      x1 = Math.round(x1); y1 = Math.round(y1);
-      var dx = Math.abs(x1 - x0);
-      var dy = Math.abs(y1 - y0);
-      var sx = x0 < x1 ? 1 : -1;
-      var sy = y0 < y1 ? 1 : -1;
+      // Integer Bresenham line algorithm aligned strictly to crosshair center!
+      var ix0 = Math.floor(x0 - (size - 1) / 2);
+      var iy0 = Math.floor(y0 - (size - 1) / 2);
+      var ix1 = Math.floor(x1 - (size - 1) / 2);
+      var iy1 = Math.floor(y1 - (size - 1) / 2);
+      var dx = Math.abs(ix1 - ix0);
+      var dy = Math.abs(iy1 - iy0);
+      var sx = ix0 < ix1 ? 1 : -1;
+      var sy = iy0 < iy1 ? 1 : -1;
       var err = dx - dy;
+      if (!isErase) g.fillStyle = fill;
       while (true) {
-        drawPixelDot(g, x0, y0, size, fill, isErase);
-        if (x0 === x1 && y0 === y1) break;
+        if (isErase) g.clearRect(ix0, iy0, size, size);
+        else g.fillRect(ix0, iy0, size, size);
+        if (ix0 === ix1 && iy0 === iy1) break;
         var e2 = 2 * err;
-        if (e2 > -dy) { err -= dy; x0 += sx; }
-        if (e2 < dx) { err += dx; y0 += sy; }
+        if (e2 > -dy) { err -= dy; ix0 += sx; }
+        if (e2 < dx) { err += dx; iy0 += sy; }
       }
     }
 
@@ -1203,14 +1340,23 @@
     function beginSelectDrag(e) {
       var p = getPos(e);
       if (floating) {
-        var corner = hitCorner(p, floating);
+        var rHandle = getRotateHandlePos(floating);
+        if (Math.hypot(p.x - rHandle.x, p.y - rHandle.y) <= Math.max(12, 12 / Math.max(0.25, zoom))) {
+          selectDrag = { mode: "rotate", cx: floating.x + floating.w / 2, cy: floating.y + floating.h / 2 };
+          window.addEventListener("pointermove", onSelectWinMove);
+          window.addEventListener("pointerup", onSelectWinUp);
+          return;
+        }
+        var localPt = toLocalFloating(p, floating);
+        var localBox = { x: -floating.w / 2, y: -floating.h / 2, w: floating.w, h: floating.h };
+        var corner = hitCorner(localPt, localBox);
         if (corner) {
           selectDrag = { mode: "scale", corner: corner, startX: p.x, startY: p.y, orig: Object.assign({}, floating) };
           window.addEventListener("pointermove", onSelectWinMove);
           window.addEventListener("pointerup", onSelectWinUp);
           return;
         }
-        if (p.x >= floating.x && p.x <= floating.x + floating.w && p.y >= floating.y && p.y <= floating.y + floating.h) {
+        if (localPt.x >= -floating.w / 2 && localPt.x <= floating.w / 2 && localPt.y >= -floating.h / 2 && localPt.y <= floating.h / 2) {
           selectDrag = { mode: "move", startX: p.x, startY: p.y, origX: floating.x, origY: floating.y };
           window.addEventListener("pointermove", onSelectWinMove);
           window.addEventListener("pointerup", onSelectWinUp);
@@ -1259,6 +1405,14 @@
           selectionRect = boundsFromLasso(lassoPoints);
           renderOverlay();
         }
+      } else if (selectDrag.mode === "rotate" && floating) {
+        var deg = Math.round((Math.atan2(p.y - selectDrag.cy, p.x - selectDrag.cx) * 180) / Math.PI + 90);
+        if (e.shiftKey) deg = Math.round(deg / 15) * 15;
+        if (deg > 180) deg -= 360;
+        if (deg < -180) deg += 360;
+        floating.rot = deg;
+        if (rotAngleInput) rotAngleInput.value = String(deg);
+        renderOverlay();
       } else if (selectDrag.mode === "move" && floating) {
         floating.x = Math.round(selectDrag.origX + (p.x - selectDrag.startX));
         floating.y = Math.round(selectDrag.origY + (p.y - selectDrag.startY));
@@ -1397,12 +1551,14 @@
         var changed = floodFill(fc, p.x, p.y, color, pixelMode ? 8 : 34);
         if (changed) {
           renderFrame();
+          captureTimelapseStep();
           window.Ultima.Sound.click();
         } else {
           undoStack.pop();
         }
         return;
       }
+      if (timelapseOn && timelapseSteps.length === 0) captureTimelapseStep();
       pushUndo();
       drawing = true;
       lastX = p.x;
@@ -1431,11 +1587,15 @@
         return;
       }
       var p = getPos(e);
+      hoverPos = p;
       if ((tool === "select" || tool === "text") && selectDrag) {
         onSelectWinMove(e);
         return;
       }
-      if (!drawing) return;
+      if (!drawing) {
+        if (tool === "pencil" || tool === "eraser") renderOverlay();
+        return;
+      }
       var g = getActiveLayerCanvas().getContext("2d");
       var isErase = tool === "eraser";
       if (pixelMode) {
@@ -1458,9 +1618,16 @@
       renderFrame();
     });
 
+    mainCanvas.addEventListener("pointerleave", function () {
+      hoverPos = null;
+      if (!drawing && !floating && !selectionRect) renderOverlay();
+    });
+
     function endDraw() {
+      var didDraw = drawing;
       drawing = false;
       panDrag = null;
+      if (didDraw) captureTimelapseStep();
       if (selectDrag) {
         if (selectDrag.mode === "lasso") {
           if (!lassoPoints || lassoPoints.length < 3) {
@@ -1593,14 +1760,29 @@
       type: "button", class: "ui-btn", html: "Rot 90&deg;",
       onClick: function () {
         if (!floating && !liftSelection()) return;
-        floating.rot = (floating.rot + 90) % 360;
-        var cx = floating.x + floating.w / 2;
-        var cy = floating.y + floating.h / 2;
-        var tmp = floating.w; floating.w = floating.h; floating.h = tmp;
-        floating.x = Math.round(cx - floating.w / 2);
-        floating.y = Math.round(cy - floating.h / 2);
+        floating.rot = (((floating.rot || 0) + 90 + 180) % 360) - 180;
+        if (rotAngleInput) rotAngleInput.value = String(Math.round(floating.rot));
         renderOverlay();
         window.Ultima.Sound.click();
+      }
+    });
+    var rotAngleInput = el("input", {
+      type: "number",
+      class: "ui-input",
+      min: "-360",
+      max: "360",
+      value: "0",
+      title: "Custom rotation angle in degrees",
+      style: "width:54px;",
+      onChange: function () {
+        if (!floating && !liftSelection()) return;
+        floating.rot = Number(rotAngleInput.value) || 0;
+        renderOverlay();
+      },
+      onInput: function () {
+        if (!floating) return;
+        floating.rot = Number(rotAngleInput.value) || 0;
+        renderOverlay();
       }
     });
     var btnApplyFloat = el("button", {
@@ -1734,24 +1916,27 @@
     var transformBar = el("div", { class: "paint-transform-bar hidden" }, [
       el("span", { text: "Select:", style: "font-weight:800;color:#5c3818;" }),
       btnSelRect, btnSelLasso, btnSelectAll, btnLockAspect,
-      btnCopy, btnCut, btnPaste, btnFlipH, btnFlipV, btnRot90, btnApplyFloat, btnCancelFloat
+      btnCopy, btnCut, btnPaste, btnFlipH, btnFlipV, btnRot90,
+      el("span", { text: "Rot°:", style: "font-weight:700;font-size:11px;" }),
+      rotAngleInput,
+      btnApplyFloat, btnCancelFloat
     ]);
 
     var widthInput = el("input", {
       type: "number",
       class: "ui-input",
       min: "16",
-      max: "1024",
+      max: "3000",
       value: String(W),
-      style: "width:62px;"
+      style: "width:66px;"
     });
     var heightInput = el("input", {
       type: "number",
       class: "ui-input",
       min: "16",
-      max: "1024",
+      max: "3000",
       value: String(H),
-      style: "width:62px;"
+      style: "width:66px;"
     });
 
     var btnCanvasSize = el("button", {
@@ -1766,8 +1951,8 @@
     });
 
     var sizeBar = el("div", { class: "paint-size-bar hidden" });
-    var gridOverlay = el("div", { class: "paint-grid-overlay hidden" });
-    var canvasStack = el("div", { class: "paint-canvas-stack" }, [mainCanvas, onionCanvas, gridOverlay, overlayCanvas]);
+    var gridCanvas = el("canvas", { class: "paint-grid-canvas hidden" });
+    var canvasStack = el("div", { class: "paint-canvas-stack" }, [mainCanvas, onionCanvas, gridCanvas, overlayCanvas]);
     var stageWrap = el("div", { class: "paint-stage-wrap" }, [canvasStack]);
 
     // Allow starting a selection drag in the empty margin outside the canvas (clamped to canvas edges!)
@@ -1778,15 +1963,31 @@
     });
 
     function updateGridOverlay(dispW, dispH) {
-      if (!gridOverlay) return;
-      gridOverlay.classList.toggle("hidden", !showGrid);
+      if (!gridCanvas) return;
+      gridCanvas.classList.toggle("hidden", !showGrid);
       if (!showGrid) return;
-      var wPx = dispW || canvasStack.clientWidth || W;
-      var hPx = dispH || canvasStack.clientHeight || H;
-      var pxSize = wPx / W;
-      var stepX = pxSize >= 4 ? pxSize : pxSize * 8;
-      var stepY = pxSize >= 4 ? (hPx / H) : (hPx / H) * 8;
-      gridOverlay.style.backgroundSize = stepX.toFixed(2) + "px " + stepY.toFixed(2) + "px";
+      var wPx = Math.max(1, Math.round(dispW || mainCanvas.clientWidth || W));
+      var hPx = Math.max(1, Math.round(dispH || mainCanvas.clientHeight || H));
+      gridCanvas.width = wPx;
+      gridCanvas.height = hPx;
+      var gg = gridCanvas.getContext("2d");
+      gg.clearRect(0, 0, wPx, hPx);
+      var pxW = wPx / W;
+      var step = pxW >= 5 ? 1 : (pxW >= 2.5 ? 4 : (pxW >= 1 ? 8 : 32));
+      gg.strokeStyle = step === 1 ? "rgba(45, 27, 11, 0.25)" : "rgba(45, 27, 11, 0.34)";
+      gg.lineWidth = 1;
+      gg.beginPath();
+      for (var x = step; x < W; x += step) {
+        var gx = Math.floor((x / W) * wPx) + 0.5;
+        gg.moveTo(gx, 0);
+        gg.lineTo(gx, hPx);
+      }
+      for (var y = step; y < H; y += step) {
+        var gy = Math.floor((y / H) * hPx) + 0.5;
+        gg.moveTo(0, gy);
+        gg.lineTo(wPx, gy);
+      }
+      gg.stroke();
     }
 
     function fitCanvasToStage() {
@@ -1849,8 +2050,8 @@
         return Promise.resolve(false);
       }
       stopPlay();
-      var nw = Math.max(16, Math.min(1024, Math.round(Number(data.width) || 256)));
-      var nh = Math.max(16, Math.min(1024, Math.round(Number(data.height) || 192)));
+      var nw = Math.max(16, Math.min(3000, Math.round(Number(data.width) || 256)));
+      var nh = Math.max(16, Math.min(3000, Math.round(Number(data.height) || 192)));
       W = nw; H = nh;
       mainCanvas.width = W; mainCanvas.height = H;
       onionCanvas.width = W; onionCanvas.height = H;
@@ -1913,6 +2114,7 @@
         g.drawImage(img, dx, dy, dw, dh);
         g.restore();
         renderFrame();
+        captureTimelapseStep();
         window.Ultima.Sound.save();
         window.Ultima.OS.toast("Imported " + (label || "image") + " onto L" + (activeLayer + 1) + "!");
       }).catch(function (err) {
@@ -1923,8 +2125,8 @@
     function resizeCanvas(newW, newH) {
       stopPlay();
       applyFloating();
-      var cw = Math.max(16, Math.min(1024, Math.round(Number(newW) || W)));
-      var ch = Math.max(16, Math.min(1024, Math.round(Number(newH) || H)));
+      var cw = Math.max(16, Math.min(3000, Math.round(Number(newW) || W)));
+      var ch = Math.max(16, Math.min(3000, Math.round(Number(newH) || H)));
       if (cw === W && ch === H) {
         sizeBar.classList.add("hidden");
         return;
@@ -1975,8 +2177,10 @@
     });
     sizeBar.appendChild(el("div", { class: "paint-size-custom" }, [
       el("span", { text: "Custom:", style: "font-weight:700;" }),
+      el("span", { text: "W:", style: "font-weight:700;" }),
       widthInput,
       el("span", { text: "×" }),
+      el("span", { text: "H:", style: "font-weight:700;" }),
       heightInput,
       el("button", {
         type: "button",
@@ -2007,15 +2211,26 @@
       }
     });
 
-    var sizeSelect = el("select", {
-      class: "ui-select",
-      onChange: function () { brushSize = Number(sizeSelect.value) || 4; }
-    }, [
-      el("option", { value: "1", text: "1px" }),
-      el("option", { value: "2", text: "2px" }),
-      el("option", { value: "4", text: "4px", selected: "selected" }),
-      el("option", { value: "8", text: "8px" }),
-      el("option", { value: "16", text: "16px" })
+    var sizeInput = el("input", {
+      type: "number",
+      class: "ui-input",
+      min: "1",
+      max: "200",
+      value: String(brushSize),
+      title: "Custom brush / eraser size in pixels",
+      style: "width:50px;",
+      onInput: function () {
+        brushSize = Math.max(1, Math.min(200, Math.round(Number(sizeInput.value) || 1)));
+      },
+      onChange: function () {
+        brushSize = Math.max(1, Math.min(200, Math.round(Number(sizeInput.value) || 1)));
+        sizeInput.value = String(brushSize);
+      }
+    });
+    var sizeControl = el("label", { class: "paint-brush-size-wrap", title: "Custom brush size (px)" }, [
+      el("span", { text: "Size:" }),
+      sizeInput,
+      el("span", { text: "px" })
     ]);
 
     var fpsSelect = el("select", {
@@ -2388,12 +2603,217 @@
     var btnGrid = el("button", {
       type: "button",
       class: "ui-btn",
-      title: "Toggle pixel preview grid (1×1 zoomed in, 8×8 zoomed out)",
+      title: "Toggle pixel-aligned grid",
       html: "# Grid",
       onClick: function () {
         showGrid = !showGrid;
         btnGrid.classList.toggle("active", showGrid);
         updateGridOverlay();
+        window.Ultima.Sound.click();
+      }
+    });
+
+    // ---- Built-In Timelapse Recorder & Exporter ----
+    var tlPreviewCanvas = el("canvas", { width: 160, height: 100, class: "paint-tl-preview-canvas" });
+    var tlPreviewCtx = tlPreviewCanvas.getContext("2d");
+    var tlCountLbl = el("span", { class: "paint-tl-count", text: "0 steps" });
+    var btnTlRec = el("button", {
+      type: "button", class: "ui-btn active", html: "&#9679; Rec: ON",
+      onClick: function () {
+        timelapseOn = !timelapseOn;
+        btnTlRec.classList.toggle("active", timelapseOn);
+        btnTlRec.innerHTML = timelapseOn ? "&#9679; Rec: ON" : "&#9675; Rec: OFF";
+      }
+    });
+    var tlFpsSel = el("select", {
+      class: "ui-select",
+      onChange: function () { timelapseFps = Number(tlFpsSel.value) || 12; }
+    }, [
+      el("option", { value: "6", text: "6 FPS" }),
+      el("option", { value: "12", text: "12 FPS", selected: "selected" }),
+      el("option", { value: "24", text: "24 FPS" })
+    ]);
+    var btnTlPlay = el("button", {
+      type: "button", class: "ui-btn ui-btn-primary", html: "&#9654; Play",
+      onClick: function () {
+        if (tlPlaying) {
+          stopTlPlay();
+          return;
+        }
+        if (!timelapseSteps.length) {
+          window.Ultima.OS.toast("Draw a few strokes first to record a timelapse!");
+          return;
+        }
+        tlPlaying = true;
+        btnTlPlay.innerHTML = "&#9632; Stop";
+        var ti = 0;
+        function drawStep() {
+          if (!tlPlaying || !timelapseSteps.length) return;
+          loadDataUrlImage(timelapseSteps[ti % timelapseSteps.length]).then(function (img) {
+            tlPreviewCtx.clearRect(0, 0, tlPreviewCanvas.width, tlPreviewCanvas.height);
+            var sc = Math.min(tlPreviewCanvas.width / img.width, tlPreviewCanvas.height / img.height);
+            var dw = img.width * sc, dh = img.height * sc;
+            tlPreviewCtx.drawImage(img, (tlPreviewCanvas.width - dw) / 2, (tlPreviewCanvas.height - dh) / 2, dw, dh);
+          }).catch(function () {});
+          ti++;
+        }
+        drawStep();
+        tlTimer = setInterval(drawStep, Math.round(1000 / Math.max(1, timelapseFps)));
+      }
+    });
+
+    function stopTlPlay() {
+      tlPlaying = false;
+      if (tlTimer) { clearInterval(tlTimer); tlTimer = null; }
+      btnTlPlay.innerHTML = "&#9654; Play";
+    }
+
+    function captureTimelapseStep() {
+      if (!timelapseOn || playing) return;
+      try {
+        var flat = flattenFrameToCanvas(frames[activeFrame]);
+        var maxEdge = 640;
+        var sc = Math.min(1, maxEdge / Math.max(flat.width, flat.height));
+        var tw = Math.max(1, Math.round(flat.width * sc));
+        var th = Math.max(1, Math.round(flat.height * sc));
+        var tc = document.createElement("canvas");
+        tc.width = tw; tc.height = th;
+        var tg = tc.getContext("2d");
+        tg.imageSmoothingEnabled = !pixelMode;
+        tg.drawImage(flat, 0, 0, tw, th);
+        var url = bgTransparent ? tc.toDataURL("image/png") : tc.toDataURL("image/jpeg", 0.86);
+        timelapseSteps.push(url);
+        if (timelapseSteps.length > 300) {
+          // Keep every 2nd older frame so memory stays compact
+          var kept = [];
+          for (var i = 0; i < timelapseSteps.length; i++) {
+            if (i % 2 === 0 || i > timelapseSteps.length - 40) kept.push(timelapseSteps[i]);
+          }
+          timelapseSteps = kept;
+        }
+        tlCountLbl.textContent = timelapseSteps.length + " steps";
+      } catch (e) {}
+    }
+
+    var btnTlGif = el("button", {
+      type: "button", class: "ui-btn", html: "&#128190; Export GIF",
+      onClick: function () {
+        if (!timelapseSteps.length || !window.Ultima.GIF) {
+          window.Ultima.OS.toast("Draw some strokes first!");
+          return;
+        }
+        btnTlGif.disabled = true;
+        btnTlGif.textContent = "Encoding...";
+        Promise.all(timelapseSteps.map(function (u) {
+          return loadDataUrlImage(u).then(function (img) {
+            var c = document.createElement("canvas");
+            c.width = img.width; c.height = img.height;
+            c.getContext("2d").drawImage(img, 0, 0);
+            return c;
+          });
+        })).then(function (canvases) {
+          var blob = window.Ultima.GIF.encodeFramesToBlob(canvases, timelapseFps, { transparent: bgTransparent });
+          window.Ultima.GIF.blobToDataURL(blob, function (err, dataUrl) {
+            btnTlGif.disabled = false;
+            btnTlGif.innerHTML = "&#128190; Export GIF";
+            if (err) { window.Ultima.OS.toast(err.message); return; }
+            var fname = "Timelapse_" + (new Date().toTimeString().slice(0, 8).replace(/:/g, "")) + ".gif";
+            window.Ultima.FS.writeAsync("Pictures", fname, "image", dataUrl).then(function () {
+              window.Ultima.Sound.save();
+              window.Ultima.OS.toast("Saved " + fname + " to Pictures/!");
+            }).catch(function (e) { window.Ultima.OS.toast(e.message); });
+          });
+        }).catch(function (e) {
+          btnTlGif.disabled = false;
+          btnTlGif.innerHTML = "&#128190; Export GIF";
+          window.Ultima.OS.toast(e.message);
+        });
+      }
+    });
+
+    var btnTlVideo = el("button", {
+      type: "button", class: "ui-btn", html: "&#127916; Export Video",
+      onClick: function () {
+        if (!timelapseSteps.length || typeof MediaRecorder === "undefined") {
+          window.Ultima.OS.toast("No timelapse steps or video recording unavailable.");
+          return;
+        }
+        btnTlVideo.disabled = true;
+        btnTlVideo.textContent = "Rendering...";
+        Promise.all(timelapseSteps.map(loadDataUrlImage)).then(function (imgs) {
+          var vc = document.createElement("canvas");
+          vc.width = imgs[0].width;
+          vc.height = imgs[0].height;
+          var vg = vc.getContext("2d");
+          var stream = vc.captureStream(timelapseFps);
+          var chunks = [];
+          var rec;
+          try { rec = new MediaRecorder(stream, { mimeType: "video/webm" }); }
+          catch (e) { rec = new MediaRecorder(stream); }
+          rec.ondataavailable = function (ev) { if (ev.data && ev.data.size) chunks.push(ev.data); };
+          rec.onstop = function () {
+            btnTlVideo.disabled = false;
+            btnTlVideo.innerHTML = "&#127916; Export Video";
+            var blob = new Blob(chunks, { type: "video/webm" });
+            var fr = new FileReader();
+            fr.onload = function () {
+              var fname = "Timelapse_" + (new Date().toTimeString().slice(0, 8).replace(/:/g, "")) + ".webm";
+              var folders = window.Ultima.FS.getFolders ? window.Ultima.FS.getFolders() : [];
+              var destPromise = folders.indexOf("Videos") !== -1
+                ? Promise.resolve("Videos")
+                : (window.Ultima.FS.createFolderAsync ? window.Ultima.FS.createFolderAsync("Videos").catch(function () { return "Documents"; }) : Promise.resolve("Documents"));
+              destPromise.then(function (dest) {
+                return window.Ultima.FS.writeAsync(dest, fname, "video", fr.result, null);
+              }).then(function (saved) {
+                window.Ultima.Sound.save();
+                window.Ultima.OS.toast("Saved " + saved.name + " to " + saved.folder + "/ (playable in SMP!)");
+              }).catch(function (e) { window.Ultima.OS.toast(e.message); });
+            };
+            fr.readAsDataURL(blob);
+          };
+          rec.start();
+          var idx = 0;
+          var iv = setInterval(function () {
+            if (idx >= imgs.length) {
+              clearInterval(iv);
+              setTimeout(function () { rec.stop(); }, 180);
+              return;
+            }
+            vg.fillStyle = "#ffffff";
+            vg.fillRect(0, 0, vc.width, vc.height);
+            vg.drawImage(imgs[idx], 0, 0, vc.width, vc.height);
+            idx++;
+          }, Math.round(1000 / Math.max(1, timelapseFps)));
+        }).catch(function (e) {
+          btnTlVideo.disabled = false;
+          btnTlVideo.innerHTML = "&#127916; Export Video";
+          window.Ultima.OS.toast(e.message);
+        });
+      }
+    });
+
+    var timelapseBar = el("div", { class: "paint-timelapse-bar hidden" }, [
+      el("span", { text: "Timelapse:", style: "font-weight:800;color:#5c3818;" }),
+      btnTlRec, tlCountLbl, tlFpsSel, btnTlPlay, tlPreviewCanvas, btnTlGif, btnTlVideo,
+      el("button", {
+        type: "button", class: "ui-btn ui-btn-danger", text: "Clear",
+        onClick: function () {
+          stopTlPlay();
+          timelapseSteps = [];
+          tlCountLbl.textContent = "0 steps";
+          tlPreviewCtx.clearRect(0, 0, tlPreviewCanvas.width, tlPreviewCanvas.height);
+        }
+      })
+    ]);
+
+    var btnTimelapseToggle = el("button", {
+      type: "button",
+      class: "ui-btn",
+      html: "&#9201; Timelapse",
+      title: "Open built-in drawing Timelapse recorder & GIF/Video exporter",
+      onClick: function () {
+        var open = timelapseBar.classList.toggle("hidden");
+        btnTimelapseToggle.classList.toggle("active", !open);
         window.Ultima.Sound.click();
       }
     });
@@ -2407,12 +2827,13 @@
       toolBtns.select,
       toolBtns.pan,
       btnPixelMode,
-      sizeSelect,
+      sizeControl,
       btnCanvasSize,
       el("button", { type: "button", class: "ui-btn", title: "Zoom out", text: "−", onClick: function () { stepZoom(-1); } }),
       btnZoomReset,
       el("button", { type: "button", class: "ui-btn", title: "Zoom in", text: "+", onClick: function () { stepZoom(1); } }),
       btnGrid,
+      btnTimelapseToggle,
       btnUndo,
       btnRedo,
       el("button", {
@@ -2424,6 +2845,7 @@
           pushUndo();
           getActiveLayerCanvas().getContext("2d").clearRect(0, 0, W, H);
           renderFrame();
+          captureTimelapseStep();
         }
       }),
       el("button", {
@@ -2793,6 +3215,7 @@
         toolbar,
         recoveryBar,
         sizeBar,
+        timelapseBar,
         textBar,
         transformBar,
         importBar,
@@ -2840,6 +3263,7 @@
 
     return function () {
       stopPlay();
+      stopTlPlay();
       if (autosaveTimer) { clearInterval(autosaveTimer); autosaveTimer = null; }
       window.removeEventListener("pointermove", onSelectWinMove);
       window.removeEventListener("pointerup", onSelectWinUp);
@@ -3866,6 +4290,17 @@
     };
   }
 
+  function renderSunPaintAdvance(container) {
+    var wrap = el("div", { class: "spa-embed-wrap" }, [
+      el("iframe", {
+        class: "spa-embed-frame",
+        src: "sunpaint-advance/index.html?v=3.7",
+        title: "SunPaint Advance"
+      })
+    ]);
+    container.appendChild(wrap);
+  }
+
   window.Ultima.openFile = openFileInApp;
   window.Ultima.Icons = ICONS;
 
@@ -3889,10 +4324,18 @@
     paint: {
       id: "paint",
       name: "SunPaint",
-      tagline: "Flipnote 3-layer paint, bucket fill & GIF export!",
+      tagline: "3-layer pixel paint, frame animation, timelapse & GIF export!",
       iconSvg: ICONS.paint,
       defaultSize: { w: 660, h: 540 },
       render: renderPaint
+    },
+    sunpaintadv: {
+      id: "sunpaintadv",
+      name: "SunPaint Advance",
+      tagline: "Vector art, timeline animation, symbols, audio & HTML5 studio!",
+      iconSvg: ICONS.sunpaintadv,
+      defaultSize: { w: 960, h: 640 },
+      render: renderSunPaintAdvance
     },
     voxdaw: {
       id: "voxdaw",
@@ -3901,7 +4344,7 @@
       iconSvg: ICONS.voxdaw,
       defaultSize: { w: 780, h: 520 },
       render: function (container, args) {
-        return renderModuleApp("VoxDAW", "js/voxdaw.js?v=3.5", container, args);
+        return renderModuleApp("VoxDAW", "js/voxdaw.js?v=3.7", container, args);
       }
     },
     ssmm: {
@@ -3911,7 +4354,7 @@
       iconSvg: ICONS.ssmm,
       defaultSize: { w: 880, h: 580 },
       render: function (container, args) {
-        return renderModuleApp("SSMM", "js/ssmm.js?v=3.5", container, args);
+        return renderModuleApp("SSMM", "js/ssmm.js?v=3.7", container, args);
       }
     },
     meadow3d: {
@@ -3921,17 +4364,27 @@
       iconSvg: ICONS.meadow3d,
       defaultSize: { w: 880, h: 580 },
       render: function (container, args) {
-        return renderModuleApp("Meadow3D", "js/meadow3d.js?v=3.5", container, args);
+        return renderModuleApp("Meadow3D", "js/meadow3d.js?v=3.7", container, args);
       }
     },
     sunscreen: {
       id: "sunscreen",
       name: "Sunscreen",
-      tagline: "In-page screen recorder (UltimaOS video & audio only!)",
+      tagline: "In-page screen recorder (full UltimaOS UI & audio only!)",
       iconSvg: ICONS.sunscreen,
       defaultSize: { w: 470, h: 480 },
       render: function (container, args) {
-        return renderModuleApp("Sunscreen", "js/sunscreen.js?v=3.5", container, args);
+        return renderModuleApp("Sunscreen", "js/sunscreen.js?v=3.7", container, args);
+      }
+    },
+    smp: {
+      id: "smp",
+      name: "SMP",
+      tagline: "Sunflower Media Player — play recorded & imported videos!",
+      iconSvg: ICONS.smp,
+      defaultSize: { w: 720, h: 500 },
+      render: function (container, args) {
+        return renderModuleApp("SMP", "js/smp.js?v=3.7", container, args);
       }
     },
     photos: {

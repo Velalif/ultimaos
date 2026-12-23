@@ -7,7 +7,7 @@
   var SETTINGS_KEY = "ultimaos_settings_v1";
   var DESKTOP_PINS_KEY = "ultimaos_desktop_pins_v1";
   var DESKTOP_LAYOUT_KEY = "ultimaos_desktop_layout_v1";
-  var APP_ORDER = ["explorer", "notes", "paint", "photos", "media", "voxdaw", "ssmm", "meadow3d", "sunscreen", "minesweeper", "solitaire", "settings"];
+  var APP_ORDER = ["explorer", "notes", "paint", "sunpaintadv", "photos", "media", "smp", "voxdaw", "ssmm", "meadow3d", "sunscreen", "minesweeper", "solitaire", "settings"];
   var DEFAULT_DESKTOP_IDS = ["explorer", "notes", "paint", "photos", "media", "settings", "recycle-bin"];
 
   var DEFAULT_SETTINGS = {

@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SunPaint Advance — Vector &amp; HTML5 Animation Studio</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <div class="spa-app">
+    <!-- ===================== MENU BAR ===================== -->
+    <header class="spa-menubar">
+      <div class="spa-brand">
+        <span class="spa-brand-badge">SP8</span>
+        <span class="spa-brand-title">SunPaint Advance</span>
+      </div>
+
+      <nav class="spa-menus">
+        <div class="spa-menu-wrap">
+          <button type="button" class="spa-menu-btn" data-menu="file">File &#9662;</button>
+          <div class="spa-dropdown hidden" id="menu-file">
+            <button type="button" class="spa-dd-item" id="act-new">New Blank Movie</button>
+            <button type="button" class="spa-dd-item" id="act-open">Open .spa Project...</button>
+            <button type="button" class="spa-dd-item" id="act-save">Save .spa Project</button>
+            <div class="spa-dd-sep"></div>
+            <button type="button" class="spa-dd-item" id="act-exp-html">Export Standalone HTML5 (.html)</button>
+            <button type="button" class="spa-dd-item" id="act-exp-svg">Export Frame as SVG (.svg)</button>
+            <button type="button" class="spa-dd-item" id="act-exp-png">Export Frame as PNG (.png)</button>
+          </div>
+        </div>
+
+        <div class="spa-menu-wrap">
+          <button type="button" class="spa-menu-btn" data-menu="examples">Examples &#9662;</button>
+          <div class="spa-dropdown hidden" id="menu-examples">
+            <button type="button" class="spa-dd-item" id="act-demo-catcher">&#127803; Mini-Game: Sunflower Catcher</button>
+            <button type="button" class="spa-dd-item" id="act-demo-dressup">&#128081; Mockup: Dress-Up Scene Switcher</button>
+          </div>
+        </div>
+
+        <div class="spa-menu-wrap">
+          <button type="button" class="spa-menu-btn" data-menu="insert">Insert &#9662;</button>
+          <div class="spa-dropdown hidden" id="menu-insert">
+            <button type="button" class="spa-dd-item" id="act-key">Keyframe (F6)</button>
+            <button type="button" class="spa-dd-item" id="act-blank">Blank Keyframe (F7)</button>
+            <button type="button" class="spa-dd-item" id="act-tween">Toggle Motion Tween</button>
+            <div class="spa-dd-sep"></div>
+            <button type="button" class="spa-dd-item" id="act-sym-graphic">Convert to Graphic Symbol (F8)</button>
+            <button type="button" class="spa-dd-item" id="act-sym-button">Convert to Button Symbol</button>
+            <div class="spa-dd-sep"></div>
+            <button type="button" class="spa-dd-item" id="act-add-layer">New Vector Layer</button>
+            <button type="button" class="spa-dd-item" id="act-add-audio">Import Audio Layer...</button>
+          </div>
+        </div>
+
+        <div class="spa-menu-wrap">
+          <button type="button" class="spa-menu-btn" data-menu="control">Control &#9662;</button>
+          <div class="spa-dropdown hidden" id="menu-control">
+            <button type="button" class="spa-dd-item" id="act-play">Play / Stop (Space)</button>
+            <button type="button" class="spa-dd-item" id="act-test-movie">Test Movie (Ctrl+Enter)</button>
+            <div class="spa-dd-sep"></div>
+            <button type="button" class="spa-dd-item" id="act-undo">Undo (Ctrl+Z)</button>
+            <button type="button" class="spa-dd-item" id="act-redo">Redo (Ctrl+Y)</button>
+          </div>
+        </div>
+      </nav>
+
+      <div class="spa-header-right">
+        <span id="project-name-lbl" class="spa-proj-pill">Sunflower Catcher.spa</span>
+        <button type="button" class="spa-btn spa-btn-gold" id="btn-test-movie" title="Run interactive HTML5 preview (Ctrl+Enter)">&#9654; Test Movie</button>
+        <button type="button" class="spa-btn spa-btn-blue" id="btn-export-html" title="Download single-file HTML5 game/animation">Export HTML5</button>
+      </div>
+      <input type="file" id="open-spa-input" accept=".spa,application/json" style="display:none" />
+      <input type="file" id="open-audio-input" accept="audio/*" style="display:none" />
+    </header>
+
+    <!-- ===================== TIMELINE PANEL ===================== -->
+    <section class="spa-timeline-panel" aria-label="Timeline">
+      <div class="spa-tl-toolbar">
+        <span class="spa-panel-title">Timeline</span>
+        <button type="button" class="spa-btn" id="btn-play-tl" title="Preview animation on stage">&#9654; Play</button>
+        <button type="button" class="spa-btn" id="btn-onion" title="Toggle Onion Skin">&#9678; Onion</button>
+        <button type="button" class="spa-btn active" id="btn-scrub-audio" title="Play audio layers while scrubbing the timeline">&#128266; Scrub Audio</button>
+        <button type="button" class="spa-btn" id="btn-add-cam" title="Add V-Cam viewfinder layer">&#127909; + V-Cam</button>
+        <button type="button" class="spa-btn" id="btn-cam-view" title="Preview exact V-Cam &amp; Mask export framing on stage">&#128065; Cam View</button>
+        <button type="button" class="spa-btn" id="btn-f6" title="Insert/Copy Keyframe (F6)">F6 Key</button>
+        <button type="button" class="spa-btn" id="btn-f7" title="Insert Blank Keyframe (F7)">F7 Blank</button>
+        <button type="button" class="spa-btn" id="btn-clear-kf" title="Clear Keyframe">Clear KF</button>
+        <button type="button" class="spa-btn spa-btn-tween" id="btn-tween" title="Toggle Motion Tween on selected keyframe">&#10140; Tween</button>
+        <label class="spa-tl-inline">
+          FPS:
+          <select id="fps-select" class="spa-select">
+            <option value="6">6</option>
+            <option value="10">10</option>
+            <option value="12" selected>12</option>
+            <option value="24">24</option>
+          </select>
+        </label>
+        <label class="spa-tl-inline">
+          Frames:
+          <input id="total-frames-input" class="spa-num" type="number" min="4" max="2000" value="36" />
+        </label>
+        <span id="frame-status-lbl" class="spa-frame-pill">Frame 1 / 36</span>
+        <div class="spa-tl-spacer"></div>
+        <button type="button" class="spa-btn" id="btn-add-audio" title="Import an audio file (.mp3, .wav, .ogg, .m4a) as a new Audio Layer">&#127925; + Audio</button>
+        <button type="button" class="spa-btn" id="btn-add-layer" title="Add Vector Layer">+ Layer</button>
+        <button type="button" class="spa-btn" id="btn-del-layer" title="Delete Active Layer">− Layer</button>
+      </div>
+      <div class="spa-tl-body">
+        <div class="spa-layer-headers" id="layer-headers"></div>
+        <div class="spa-split-v" id="split-layers" title="Drag to resize layer headers"></div>
+        <div class="spa-tl-grid-scroll" id="tl-grid-scroll">
+          <div class="spa-tl-grid-inner" id="tl-grid-inner"></div>
+        </div>
+      </div>
+    </section>
+    <div class="spa-split-h" id="split-timeline" title="Drag to resize Timeline height"></div>
+
+    <!-- ===================== MAIN WORKSPACE ===================== -->
+    <div class="spa-workspace">
+      <!-- Left Two-Column Tools Strip -->
+      <aside class="spa-tools" aria-label="Tools">
+        <div class="spa-tools-grid" id="tools-grid">
+          <button type="button" class="spa-tool-btn active" data-tool="select" title="Select / Move / Scale (V)">&#9656;<span>Sel</span></button>
+          <button type="button" class="spa-tool-btn" data-tool="subselect" title="Subselect Vector Nodes (A)">&#9657;<span>Node</span></button>
+          <button type="button" class="spa-tool-btn" data-tool="brush" title="Vector Brush (B)">&#9998;<span>Brush</span></button>
+          <button type="button" class="spa-tool-btn" data-tool="eraser" title="Vector Eraser (E)">&#9003;<span>Erase</span></button>
+          <button type="button" class="spa-tool-btn" data-tool="line" title="Vector Line (N)">&#9585;<span>Line</span></button>
+          <button type="button" class="spa-tool-btn" data-tool="rect" title="Rectangle (R)">&#9633;<span>Rect</span></button>
+          <button type="button" class="spa-tool-btn" data-tool="oval" title="Oval (O)">&#9711;<span>Oval</span></button>
+          <button type="button" class="spa-tool-btn" data-tool="fill" title="Vector Fill Bucket — closes gaps &amp; tucks under lines! (K)">&#128167;<span>Fill</span></button>
+          <button type="button" class="spa-tool-btn" data-tool="text" title="Editable Text Tool (T)">T<span>Text</span></button>
+          <button type="button" class="spa-tool-btn" data-tool="pick" title="Eyedropper Color Picker (I)">&#128396;<span>Pick</span></button>
+          <button type="button" class="spa-tool-btn" data-tool="hand" title="Hand Pan (H)">&#9995;<span>Pan</span></button>
+        </div>
+
+        <div class="spa-tools-colors">
+          <label class="spa-color-row" title="Stroke color">
+            <span>&#9999;</span>
+            <input type="color" id="stroke-color" value="#2d1b0b" />
+          </label>
+          <label class="spa-color-row" title="Fill color">
+            <span>&#128167;</span>
+            <input type="color" id="fill-color" value="#f7c948" />
+          </label>
+          <label class="spa-check-mini" title="No shape fill (outline only)">
+            <input type="checkbox" id="fill-none" />
+            <span>No Fill</span>
+          </label>
+          <label class="spa-check-mini" title="No stroke outline">
+            <input type="checkbox" id="stroke-none" />
+            <span>No Line</span>
+          </label>
+          <label class="spa-opt-label">
+            Width:
+            <input type="number" id="stroke-width" class="spa-num-full" min="1" max="32" value="3" />
+          </label>
+          <label class="spa-opt-label" title="Vector Fill Bucket gap closing">
+            Gap:
+            <select id="gap-close-select" class="spa-select-full">
+              <option value="none">None</option>
+              <option value="small" selected>Small</option>
+              <option value="medium">Med</option>
+              <option value="large">Large</option>
+            </select>
+          </label>
+          <label class="spa-check-mini" title="Use lines from all visible layers when filling">
+            <input type="checkbox" id="fill-all-layers" checked />
+            <span>All Lyr</span>
+          </label>
+          <label class="spa-opt-label" title="Vector Eraser mode">
+            Eraser:
+            <select id="eraser-mode-select" class="spa-select-full">
+              <option value="intersection" selected>Up to Int.</option>
+              <option value="touched">Touched</option>
+              <option value="whole">Whole Line</option>
+            </select>
+          </label>
+          <label class="spa-opt-label" title="Eraser radius">
+            E. Size:
+            <input type="number" id="eraser-size" class="spa-num-full" min="2" max="80" value="10" />
+          </label>
+        </div>
+
+        <div class="spa-zoom-col">
+          <button type="button" class="spa-btn" id="btn-zoom-in" title="Zoom In">+</button>
+          <span id="zoom-lbl" class="spa-zoom-lbl">100%</span>
+          <button type="button" class="spa-btn" id="btn-zoom-out" title="Zoom Out">−</button>
+        </div>
+      </aside>
+      <div class="spa-split-v" id="split-tools" title="Drag to resize Tools strip"></div>
+
+      <!-- Center Stage Viewport -->
+      <main class="spa-stage-viewport" id="stage-viewport">
+        <div class="spa-stage-wrap" id="stage-wrap">
+          <canvas id="stage-canvas" width="550" height="400"></canvas>
+        </div>
+      </main>
+
+      <div class="spa-split-v" id="split-right" title="Drag to resize Properties &amp; Library"></div>
+      <!-- Right Properties + Library Sidebar -->
+      <aside class="spa-right-panel">
+        <section class="spa-side-box spa-props-box">
+          <div class="spa-panel-head">Properties &amp; Actions</div>
+          <div id="props-body" class="spa-side-body"></div>
+        </section>
+        <div class="spa-split-h" id="split-props-lib" title="Drag to resize Properties &amp; Library height"></div>
+        <section class="spa-side-box spa-lib-box">
+          <div class="spa-panel-head">
+            <span>Library</span>
+            <div style="display:flex;gap:3px;">
+              <button type="button" class="spa-btn spa-btn-mini" id="btn-lib-folder" title="New Library Folder">+ Dir</button>
+              <button type="button" class="spa-btn spa-btn-mini" id="btn-make-symbol" title="Convert selected item(s) to Symbol (F8)">F8 New</button>
+            </div>
+          </div>
+          <div id="library-body" class="spa-side-body"></div>
+        </section>
+      </aside>
+    </div>
+  </div>
+
+  <!-- Transient floating status toast -->
+  <div id="spa-toast" class="spa-toast hidden" role="status" aria-live="polite"></div>
+
+  <!-- ===================== TEST MOVIE MODAL ===================== -->
+  <div id="test-modal" class="spa-modal hidden" role="dialog" aria-modal="true">
+    <div class="spa-modal-card">
+      <div class="spa-modal-head">
+        <span id="test-modal-title">&#9654; Test Movie — Live HTML5 Preview</span>
+        <span id="test-hud-info" class="spa-frame-pill">Frame 1</span>
+        <div style="margin-left:auto;display:flex;gap:6px;">
+          <button type="button" class="spa-btn" id="btn-test-restart">Restart</button>
+          <button type="button" class="spa-btn spa-btn-blue" id="btn-test-export">Export .html</button>
+          <button type="button" class="spa-btn spa-btn-red" id="btn-test-close">Close &times;</button>
+        </div>
+      </div>
+      <div class="spa-modal-stage">
+        <canvas id="test-canvas" width="550" height="400"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================== CONVERT TO SYMBOL (F8) MODAL ===================== -->
+  <div id="symbol-modal" class="spa-modal hidden" role="dialog" aria-modal="true">
+    <div class="spa-modal-card spa-sym-dialog">
+      <div class="spa-modal-head">
+        <span>Convert to Symbol (F8)</span>
+        <button type="button" class="spa-btn spa-btn-red" id="btn-sym-cancel" style="margin-left:auto;">Cancel</button>
+      </div>
+      <div class="spa-sym-body">
+        <label class="spa-opt-label">
+          Symbol Name:
+          <input type="text" id="sym-name-input" class="spa-input" placeholder="e.g. Hero Character, Play Button" />
+        </label>
+        <div class="spa-prop-lbl">Symbol Type:</div>
+        <div class="spa-radio-stack">
+          <label class="spa-radio-card">
+            <input type="radio" name="sym-type" value="graphic" checked />
+            <div><b>Graphic</b><div class="spa-radio-desc">Reusable artwork/props that stay synced to the main timeline.</div></div>
+          </label>
+          <label class="spa-radio-card">
+            <input type="radio" name="sym-type" value="movieclip" />
+            <div><b>MovieClip</b><div class="spa-radio-desc">Independent reusable sprite/actor for animations &amp; game objects.</div></div>
+          </label>
+          <label class="spa-radio-card">
+            <input type="radio" name="sym-type" value="button" />
+            <div><b>Button</b><div class="spa-radio-desc">Interactive clickable control with hover/press states &amp; Actions!</div></div>
+          </label>
+        </div>
+        <label class="spa-opt-label">
+          Library Folder:
+          <select id="sym-folder-select" class="spa-select-full"></select>
+        </label>
+        <div style="display:flex;justify-content:flex-end;gap:6px;margin-top:4px;">
+          <button type="button" class="spa-btn" id="btn-sym-cancel-2">Cancel</button>
+          <button type="button" class="spa-btn spa-btn-gold" id="btn-sym-create">Create Symbol</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script defer src="js/vector.js"></script>
+  <script defer src="js/runtime.js"></script>
+  <script defer src="js/demos.js"></script>
+  <script defer src="js/app.js"></script>
+</body>
+</html>
