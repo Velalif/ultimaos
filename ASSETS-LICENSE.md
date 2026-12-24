@@ -3,6 +3,7 @@
 All original visual assets and fictional worldbuilding created for **UltimaOS** — including:
 
 - The 8-pointed Sunflower Star logo ([assets/ultimaos-sunflower-star.svg](assets/ultimaos-sunflower-star.svg))
+- Standalone exported app icons ([assets/icons/](assets/icons/))
 - Built-in app icons, default wallpapers, and demo artwork
 - Fictional company branding and lore (*Sunflower Corporation*, *SunSoft*, and *UltimaOS* names/concepts)
 

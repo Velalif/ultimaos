@@ -179,6 +179,38 @@
       '<rect x="6" y="6" width="36" height="36" rx="7" fill="#d9382e" stroke="#2d1b0b" stroke-width="2.6"/>' +
       '<polygon points="24,11 27,19 35,17 31,24 37,29 29,30 27,37 22,31 15,35 17,27 11,24 18,20" fill="#ffe066" stroke="#2d1b0b" stroke-width="1.6" stroke-linejoin="round"/>' +
       '<circle cx="24" cy="24" r="4" fill="#2d1b0b"/>' +
+      '</svg>',
+    suntile:
+      '<svg viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg">' +
+      '<rect x="6" y="6" width="36" height="36" rx="6" fill="#5e7f9f" stroke="#1e2d3d" stroke-width="2.6"/>' +
+      '<rect x="10" y="10" width="12" height="12" rx="2" fill="#32a832" stroke="#1e2d3d" stroke-width="1.8"/>' +
+      '<rect x="26" y="10" width="12" height="12" rx="2" fill="#3c99d4" stroke="#1e2d3d" stroke-width="1.8"/>' +
+      '<rect x="10" y="26" width="12" height="12" rx="2" fill="#6b5235" stroke="#1e2d3d" stroke-width="1.8"/>' +
+      '<rect x="26" y="26" width="12" height="12" rx="2" fill="#f7c948" stroke="#1e2d3d" stroke-width="1.8"/>' +
+      '</svg>',
+    cursor:
+      '<svg viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg">' +
+      '<polygon points="10,7 10,36 18,28 24,41 30,38 24,25 35,25" fill="#fff8dc" stroke="#3c220c" stroke-width="2.6" stroke-linejoin="round"/>' +
+      '<polygon points="36,7 38,13 44,15 38,17 36,23 34,17 28,15 34,13" fill="#ffe066" stroke="#8f5c00" stroke-width="1.6" stroke-linejoin="round"/>' +
+      '<circle cx="19" cy="9" r="2.2" fill="#ff85a2"/>' +
+      '</svg>',
+    sunflap:
+      '<svg viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg">' +
+      '<rect x="5" y="5" width="38" height="38" rx="8" fill="#6ec1ff" stroke="#1e5799" stroke-width="2.4"/>' +
+      '<ellipse cx="23" cy="25" rx="12" ry="10" fill="#ffe066" stroke="#3c220c" stroke-width="2.2"/>' +
+      '<ellipse cx="19" cy="27" rx="6" ry="4" fill="#fff6cc" stroke="#3c220c" stroke-width="1.6" transform="rotate(-18 19 27)"/>' +
+      '<polygon points="33,22 41,25 33,29" fill="#f97316" stroke="#3c220c" stroke-width="1.8" stroke-linejoin="round"/>' +
+      '<circle cx="29" cy="21" r="2.3" fill="#1f1b18"/>' +
+      '<circle cx="27" cy="28" r="2.1" fill="#ff85a2"/>' +
+      '</svg>',
+    sunnyhop:
+      '<svg viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg">' +
+      '<rect x="5" y="5" width="38" height="38" rx="8" fill="#7ec4ff" stroke="#1e5799" stroke-width="2.4"/>' +
+      '<path d="M5 34h38v9H5z" fill="#4fa83b"/>' +
+      '<rect x="16" y="15" width="16" height="16" rx="5" fill="#ffe066" stroke="#3c220c" stroke-width="2.2"/>' +
+      '<ellipse cx="27" cy="12" rx="5" ry="2.6" fill="#4fa83b" stroke="#1d4f16" stroke-width="1.4" transform="rotate(-24 27 12)"/>' +
+      '<rect x="20" y="21" width="2.8" height="3.8" fill="#1f1b18"/>' +
+      '<rect x="26" y="21" width="2.8" height="3.8" fill="#1f1b18"/>' +
       '</svg>'
   };
 
@@ -190,6 +222,8 @@
       window.Ultima.OS.openApp("paint", { fileId: file.id });
     } else if (/\.spa$/i.test(file.name || "")) {
       window.Ultima.OS.openApp("sunpaintadv", { fileId: file.id });
+    } else if (/\.suntile$/i.test(file.name || "")) {
+      window.Ultima.OS.openApp("suntile", { fileId: file.id });
     } else if (/\.ssmm$/i.test(file.name || "")) {
       window.Ultima.OS.openApp("ssmm", { fileId: file.id });
     } else if (/\.m3d$/i.test(file.name || "")) {
@@ -208,6 +242,102 @@
   /* =====================================================================
      APP 1: SunExplorer
      ===================================================================== */
+  var explorerThumbCache = {}; // fileKey -> dataUrl (or "loading" / "fail")
+
+  function dataUrlToTempBlobUrl(dataUrl, fallbackMime) {
+    try {
+      var parts = String(dataUrl || "").split(",");
+      var mm = (parts[0] || "").match(/data:([^;]+)/i);
+      var bin = atob(parts[1] || "");
+      var bytes = new Uint8Array(bin.length);
+      for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      return URL.createObjectURL(new Blob([bytes], { type: (mm && mm[1]) || fallbackMime }));
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function generateSunPaintThumb(item, cacheKey, onDone) {
+    try {
+      var parsed = JSON.parse(item.content || "");
+      var fr = parsed && parsed.frames && parsed.frames[0];
+      if (!fr || !Array.isArray(fr.layers)) { explorerThumbCache[cacheKey] = "fail"; return; }
+      var sw = Math.max(1, Number(parsed.width) || 256);
+      var sh = Math.max(1, Number(parsed.height) || 192);
+      var c = document.createElement("canvas");
+      var scale = Math.min(1, 64 / Math.max(sw, sh));
+      c.width = Math.max(1, Math.round(sw * scale));
+      c.height = Math.max(1, Math.round(sh * scale));
+      var g = c.getContext("2d");
+      if (!parsed.bgTransparent) { g.fillStyle = "#ffffff"; g.fillRect(0, 0, c.width, c.height); }
+      var vis = Array.isArray(parsed.layerVisible) ? parsed.layerVisible : [true, true, true];
+      var pending = [];
+      fr.layers.forEach(function (url, idx) {
+        if (!url || vis[idx] === false) return;
+        pending.push(new Promise(function (resolve) {
+          var img = new Image();
+          img.onload = function () { resolve({ idx: idx, img: img }); };
+          img.onerror = function () { resolve(null); };
+          img.src = url;
+        }));
+      });
+      Promise.all(pending).then(function (loaded) {
+        loaded.filter(Boolean).sort(function (a, b) { return a.idx - b.idx; }).forEach(function (l) {
+          g.drawImage(l.img, 0, 0, c.width, c.height);
+        });
+        explorerThumbCache[cacheKey] = c.toDataURL("image/png");
+        if (onDone) onDone();
+      });
+    } catch (e) {
+      explorerThumbCache[cacheKey] = "fail";
+    }
+  }
+
+  function generateVideoThumb(item, cacheKey, onDone) {
+    try {
+      var tempUrl = /^data:/i.test(item.content || "") ? dataUrlToTempBlobUrl(item.content, "video/webm") : null;
+      var v = document.createElement("video");
+      v.muted = true;
+      v.playsInline = true;
+      v.preload = "metadata";
+      var done = false;
+      function cleanup() {
+        if (tempUrl) { try { URL.revokeObjectURL(tempUrl); } catch (e) {} tempUrl = null; }
+      }
+      function capture() {
+        if (done) return;
+        done = true;
+        try {
+          var vw = v.videoWidth || 72, vh = v.videoHeight || 54;
+          var c = document.createElement("canvas");
+          var sc = Math.min(1, 72 / Math.max(vw, vh));
+          c.width = Math.max(1, Math.round(vw * sc));
+          c.height = Math.max(1, Math.round(vh * sc));
+          c.getContext("2d").drawImage(v, 0, 0, c.width, c.height);
+          explorerThumbCache[cacheKey] = c.toDataURL("image/jpeg", 0.72);
+          cleanup();
+          if (onDone) onDone();
+        } catch (err) {
+          explorerThumbCache[cacheKey] = "fail";
+          cleanup();
+        }
+      }
+      v.onloadeddata = function () {
+        var seekTo = Math.min(0.25, (v.duration || 1) * 0.1);
+        if (seekTo > 0.02 && v.duration > 0.2) {
+          try { v.currentTime = seekTo; } catch (e) { capture(); }
+        } else {
+          capture();
+        }
+      };
+      v.onseeked = capture;
+      v.onerror = function () { explorerThumbCache[cacheKey] = "fail"; cleanup(); };
+      v.src = tempUrl || item.content;
+    } catch (e) {
+      explorerThumbCache[cacheKey] = "fail";
+    }
+  }
+
   function renderExplorer(container, args) {
     var currentFolder = (args && args.folder) || "Documents";
     var selectedId = null;
@@ -477,13 +607,29 @@
         grid.style.display = "grid";
         items.forEach(function (item) {
           var thumb = el("div", { class: "file-tile-thumb" });
+          var isSp = /\.sunpaint$/i.test(item.name || "");
+          var isVid = item.type === "video" || /\.(webm|mp4|mov|ogv|m4v)$/i.test(item.name || "");
+          var cacheKey = item.id + ":" + (item.updatedAt || "");
+          var cachedThumb = explorerThumbCache[cacheKey];
+
           if (item.type === "image" && item.content) {
             thumb.appendChild(el("img", { src: item.content, alt: item.name }));
+          } else if ((isSp || isVid) && cachedThumb && cachedThumb !== "loading" && cachedThumb !== "fail") {
+            thumb.appendChild(el("img", { src: cachedThumb, alt: item.name }));
           } else {
             thumb.innerHTML = fileGlyph(item.type);
             if (item.type === "image" && item.driveId && !item.contentLoaded && !thumbRequested[item.id]) {
               thumbRequested[item.id] = true;
               window.Ultima.FS.readAsync(item.id).catch(function () {});
+            } else if ((isSp || isVid) && !cachedThumb && !thumbRequested[cacheKey]) {
+              thumbRequested[cacheKey] = true;
+              explorerThumbCache[cacheKey] = "loading";
+              var loadPromise = item.content ? Promise.resolve(item) : window.Ultima.FS.readAsync(item.id);
+              loadPromise.then(function (full) {
+                if (!full || !full.content) { explorerThumbCache[cacheKey] = "fail"; return; }
+                if (isSp) generateSunPaintThumb(full, cacheKey, refresh);
+                else generateVideoThumb(full, cacheKey, refresh);
+              }).catch(function () { explorerThumbCache[cacheKey] = "fail"; });
             }
           }
           var tile = el("div", {
@@ -839,7 +985,7 @@
       return c;
     }
 
-    var frames = [0, 1, 2, 3].map(createBlankFrame);
+    var frames = [createBlankFrame()];
     var undoStack = [];
     var redoStack = [];
     var ZOOM_STEPS = [0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4, 8, 16];
@@ -4005,6 +4151,12 @@
             }),
             el("button", {
               type: "button",
+              class: "ui-btn ui-btn-primary",
+              html: "&#10024; Cursor Editor",
+              onClick: function () { window.Ultima.OS.openApp("cursor"); }
+            }),
+            el("button", {
+              type: "button",
               class: "ui-btn" + (s.soundEnabled ? " active" : ""),
               text: s.soundEnabled ? "Sound: ON" : "Sound: OFF",
               onClick: function () {
@@ -4294,7 +4446,7 @@
     var wrap = el("div", { class: "spa-embed-wrap" }, [
       el("iframe", {
         class: "spa-embed-frame",
-        src: "sunpaint-advance/index.html?v=3.7",
+        src: "sunpaint-advance/index.html?v=4.0",
         title: "SunPaint Advance"
       })
     ]);
@@ -4337,6 +4489,26 @@
       defaultSize: { w: 960, h: 640 },
       render: renderSunPaintAdvance
     },
+    suntile: {
+      id: "suntile",
+      name: "SunTile",
+      tagline: "Tile art, indexed palettes, doors & Godot .tscn map editor!",
+      iconSvg: ICONS.suntile,
+      defaultSize: { w: 720, h: 620 },
+      render: function (container, args) {
+        return renderModuleApp("SunTile", "js/suntile.js?v=4.0", container, args);
+      }
+    },
+    cursor: {
+      id: "cursor",
+      name: "SunCursor",
+      tagline: "Draw custom 32×32 cursors with twinkling glitter trails!",
+      iconSvg: ICONS.cursor,
+      defaultSize: { w: 640, h: 480 },
+      render: function (container, args) {
+        return renderModuleApp("Cursor", "js/cursor.js?v=4.0", container, args);
+      }
+    },
     voxdaw: {
       id: "voxdaw",
       name: "VoxDAW",
@@ -4344,7 +4516,7 @@
       iconSvg: ICONS.voxdaw,
       defaultSize: { w: 780, h: 520 },
       render: function (container, args) {
-        return renderModuleApp("VoxDAW", "js/voxdaw.js?v=3.7", container, args);
+        return renderModuleApp("VoxDAW", "js/voxdaw.js?v=4.0", container, args);
       }
     },
     ssmm: {
@@ -4354,7 +4526,7 @@
       iconSvg: ICONS.ssmm,
       defaultSize: { w: 880, h: 580 },
       render: function (container, args) {
-        return renderModuleApp("SSMM", "js/ssmm.js?v=3.7", container, args);
+        return renderModuleApp("SSMM", "js/ssmm.js?v=4.0", container, args);
       }
     },
     meadow3d: {
@@ -4364,17 +4536,17 @@
       iconSvg: ICONS.meadow3d,
       defaultSize: { w: 880, h: 580 },
       render: function (container, args) {
-        return renderModuleApp("Meadow3D", "js/meadow3d.js?v=3.7", container, args);
+        return renderModuleApp("Meadow3D", "js/meadow3d.js?v=4.0", container, args);
       }
     },
     sunscreen: {
       id: "sunscreen",
-      name: "Sunscreen",
+      name: "SunScreen",
       tagline: "In-page screen recorder (full UltimaOS UI & audio only!)",
       iconSvg: ICONS.sunscreen,
       defaultSize: { w: 470, h: 480 },
       render: function (container, args) {
-        return renderModuleApp("Sunscreen", "js/sunscreen.js?v=3.7", container, args);
+        return renderModuleApp("Sunscreen", "js/sunscreen.js?v=4.0", container, args);
       }
     },
     smp: {
@@ -4384,7 +4556,31 @@
       iconSvg: ICONS.smp,
       defaultSize: { w: 720, h: 500 },
       render: function (container, args) {
-        return renderModuleApp("SMP", "js/smp.js?v=3.7", container, args);
+        return renderModuleApp("SMP", "js/smp.js?v=4.0", container, args);
+      }
+    },
+    sunflap: {
+      id: "sunflap",
+      name: "SunFlap",
+      tagline: "Flap your sunbird past tall sunflower stalks!",
+      iconSvg: ICONS.sunflap,
+      defaultSize: { w: 450, h: 580 },
+      render: function (container) {
+        return window.Ultima.Arcade && window.Ultima.Arcade.renderSunFlap
+          ? window.Ultima.Arcade.renderSunFlap(container)
+          : renderModuleApp("Arcade", "js/arcade.js?v=4.0", container);
+      }
+    },
+    sunnyhop: {
+      id: "sunnyhop",
+      name: "SunnyHop",
+      tagline: "3-level platformer with Game Boy-style mobile controls!",
+      iconSvg: ICONS.sunnyhop,
+      defaultSize: { w: 540, h: 400 },
+      render: function (container) {
+        return window.Ultima.Arcade && window.Ultima.Arcade.renderSunnyHop
+          ? window.Ultima.Arcade.renderSunnyHop(container)
+          : renderModuleApp("Arcade", "js/arcade.js?v=4.0", container);
       }
     },
     photos: {

@@ -4248,3 +4248,734 @@ html[data-theme="golden-meadow"] .start-menu-right {
   font-weight: 700;
   line-height: 1.45;
 }
+
+
+/* =========================================================================
+   SunTile — Dual-Pane Slate-Blue Tile & Map Editor (MapEditor.png inspired!)
+   ========================================================================= */
+.st-layout {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px;
+  background: #d9e2ec;
+  min-height: 0;
+  overflow: hidden;
+  font-family: Tahoma, "Segoe UI", system-ui, sans-serif;
+}
+
+.st-top-pane,
+.st-bottom-pane {
+  display: flex;
+  flex-direction: column;
+  background: #55789b;
+  border: 2px solid #243647;
+  border-radius: 10px;
+  overflow: hidden;
+  min-height: 0;
+}
+
+.st-top-pane {
+  flex: 0.92;
+  min-height: 150px;
+}
+
+.st-bottom-pane {
+  flex: 1.35;
+  min-height: 200px;
+  background: #778596;
+}
+
+.st-pane-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 7px;
+  background: linear-gradient(180deg, #4b6c8d 0%, #3d5a77 100%);
+  border-bottom: 1.5px solid #243647;
+  flex-shrink: 0;
+}
+
+.st-bottom-pane .st-pane-head {
+  background: linear-gradient(180deg, #748498 0%, #607082 100%);
+}
+
+.st-pill {
+  padding: 2px 10px;
+  border-radius: 999px;
+  border: 1.5px solid #1e2d3d;
+  background: linear-gradient(180deg, #a7c5e0 0%, #86aac9 100%);
+  color: #112130;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.st-pill:hover {
+  background: linear-gradient(180deg, #c2daf0 0%, #98bad6 100%);
+}
+
+.st-pill.active,
+.st-pill-accent {
+  background: linear-gradient(180deg, #ffe28a 0%, #f5b82e 100%);
+  border-color: #6b4300;
+  color: #2d1b0b;
+}
+
+.st-pill-mode.is-tile-mode {
+  background: linear-gradient(180deg, #9cf0b8 0%, #4ec97b 100%);
+  border-color: #14532d;
+  color: #0e381e;
+}
+
+.st-pill-select {
+  padding: 2px 6px;
+  border-radius: 999px;
+  border: 1.5px solid #1e2d3d;
+  background: #e9f2fb;
+  color: #112130;
+  font-size: 11px;
+  font-weight: 700;
+  max-width: 140px;
+}
+
+.st-menu-wrap {
+  position: relative;
+}
+
+.st-dropdown {
+  position: absolute;
+  top: calc(100% + 3px);
+  left: 0;
+  min-width: 225px;
+  background: #f5f9fc;
+  border: 2px solid #243647;
+  border-radius: 6px;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35);
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  z-index: 80;
+}
+
+.st-dd-item {
+  text-align: left;
+  padding: 4px 8px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  font-size: 11px;
+  font-weight: 700;
+  color: #182938;
+  cursor: pointer;
+}
+
+.st-dd-item:hover {
+  background: #2b6cc4;
+  color: #ffffff;
+}
+
+.st-dd-sep {
+  height: 1px;
+  background: #c5d2df;
+  margin: 3px 4px;
+}
+
+.st-dd-lbl {
+  padding: 2px 8px;
+  font-size: 9.5px;
+  font-weight: 800;
+  text-transform: uppercase;
+  color: #4f6478;
+}
+
+.st-inline-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 8px;
+  background: #dce8f5;
+  border-bottom: 1.5px solid #243647;
+  color: #172736;
+  font-size: 11px;
+  flex-shrink: 0;
+}
+
+.st-top-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  padding: 6px;
+  gap: 5px;
+}
+
+.st-tile-grid {
+  flex: 1;
+  overflow-y: auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(52px, 1fr));
+  gap: 6px;
+  align-content: start;
+  padding-right: 2px;
+}
+
+.st-tile-card {
+  position: relative;
+  aspect-ratio: 1 / 1;
+  padding: 2px;
+  border-radius: 4px;
+  border: 2px solid #1e2d3d;
+  background: repeating-conic-gradient(#d5dce4 0% 25%, #eef2f6 0% 50%) 0 0 / 10px 10px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.st-tile-card.active {
+  border-color: #ffe066;
+  box-shadow: 0 0 0 2px #8f5c00;
+}
+
+.st-tile-thumb-canvas {
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+.st-solid-badge {
+  position: absolute;
+  right: 1px;
+  bottom: 1px;
+  font-size: 10px;
+  line-height: 1;
+  background: rgba(255, 255, 255, 0.85);
+  border-radius: 3px;
+  padding: 1px;
+}
+
+.st-sel-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 6px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.85);
+  color: #172736;
+  font-size: 11px;
+  flex-shrink: 0;
+}
+
+.st-inline-chk {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.st-door-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  color: #f0f6fc;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.st-door-list {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.st-door-empty {
+  color: #dbe8f5;
+  font-size: 11px;
+  padding: 8px;
+}
+
+.st-door-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 6px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.9);
+  color: #172736;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.st-door-coord {
+  font-family: Consolas, monospace;
+  font-weight: 800;
+}
+
+.st-bottom-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  flex: 1;
+}
+
+.st-mini-btn {
+  padding: 2px 7px;
+  border-radius: 4px;
+  border: 1px solid #243647;
+  background: #eaf1f8;
+  color: #142333;
+  font-size: 10.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.st-mini-btn.active {
+  background: #ffe066;
+  border-color: #7c5100;
+}
+
+.st-btn-del {
+  background: #ffd6d6;
+  border-color: #9e2a2b;
+  color: #6b1111;
+}
+
+.st-mini-input,
+.st-mini-select,
+.st-mini-num {
+  padding: 1px 4px;
+  border: 1px solid #243647;
+  border-radius: 3px;
+  font-size: 10.5px;
+  background: #ffffff;
+  color: #142333;
+}
+
+.st-mini-input { width: 92px; }
+.st-mini-num { width: 42px; }
+
+.st-palette-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  margin-left: 4px;
+}
+
+.st-pal-edit {
+  width: 24px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid #1e2d3d;
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.st-swatch {
+  width: 17px;
+  height: 17px;
+  padding: 0;
+  border: 1.5px solid #1e2d3d;
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.st-swatch.is-transp {
+  background: repeating-conic-gradient(#d1d5db 0% 25%, #ffffff 0% 50%) 0 0 / 8px 8px;
+}
+
+.st-swatch.active {
+  outline: 2px solid #ffe066;
+  outline-offset: 1px;
+  transform: scale(1.1);
+}
+
+.st-canvas-scroll {
+  flex: 1;
+  overflow: auto;
+  display: flex;
+  padding: 12px;
+  background: #778596;
+  min-height: 0;
+}
+
+.st-canvas {
+  margin: auto;
+  flex-shrink: 0;
+  border: 2px solid #243647;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
+  cursor: crosshair;
+  touch-action: none;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+
+/* =========================================================================
+   UltimaOS v4: Always-Visible SunTile Scrollbars, SunCursor, & Arcade Deck
+   ========================================================================= */
+.st-tile-grid {
+  overflow-y: scroll !important;
+  scrollbar-width: auto;
+  scrollbar-color: #93b5d4 #3d5a77;
+}
+
+.st-canvas-scroll {
+  overflow: scroll !important;
+  scrollbar-width: auto;
+  scrollbar-color: #9db0c4 #556270;
+}
+
+.st-tile-grid::-webkit-scrollbar,
+.st-canvas-scroll::-webkit-scrollbar {
+  width: 16px;
+  height: 16px;
+}
+
+.st-tile-grid::-webkit-scrollbar-track {
+  background: #3d5a77;
+  border-left: 1px solid #243647;
+}
+
+.st-tile-grid::-webkit-scrollbar-thumb {
+  background: linear-gradient(90deg, #b6d2eb 0%, #86aac9 100%);
+  border: 2px solid #243647;
+  border-radius: 6px;
+}
+
+.st-canvas-scroll::-webkit-scrollbar-track {
+  background: #5c6876;
+  border-left: 1px solid #2d3844;
+  border-top: 1px solid #2d3844;
+}
+
+.st-canvas-scroll::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, #c6d4e3 0%, #93a7bd 100%);
+  border: 2px solid #2d3844;
+  border-radius: 6px;
+}
+
+.st-canvas-scroll::-webkit-scrollbar-corner {
+  background: #485360;
+}
+
+.st-canvas.is-panning {
+  cursor: grab;
+}
+
+.st-canvas.is-panning:active {
+  cursor: grabbing;
+}
+
+.st-door-row {
+  cursor: pointer;
+}
+
+.st-door-row.active {
+  background: #dbeafe;
+  border: 2px solid #0284c7;
+  box-shadow: 0 0 0 1px #ffe066;
+}
+
+.st-door-link {
+  font-size: 10px;
+  font-weight: 800;
+  color: #0369a1;
+  background: #e0f2fe;
+  padding: 1px 5px;
+  border-radius: 999px;
+}
+
+.st-swatch.is-del-mode {
+  outline: 2px dashed #dc2626;
+  outline-offset: 1px;
+}
+
+.st-btn-del.active {
+  background: #dc2626;
+  color: #ffffff;
+  border-color: #7f1d1d;
+}
+
+/* ---------------- SunCursor & Glitter Overlay ---------------- */
+.ultima-glitter-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  pointer-events: none;
+  z-index: 99999;
+}
+
+.cur-layout {
+  flex: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px;
+  overflow: auto;
+  background: #f5efe0;
+}
+
+.cur-left {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.cur-right {
+  flex: 1;
+  min-width: 220px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cur-section-title {
+  font-size: 11px;
+  font-weight: 900;
+  text-transform: uppercase;
+  color: #5c3818;
+  align-self: flex-start;
+}
+
+.cur-editor-canvas {
+  border: 2px solid #5c3818;
+  border-radius: 4px;
+  cursor: crosshair;
+  touch-action: none;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.16);
+}
+
+.cur-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+
+.cur-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px;
+}
+
+.cur-hotspot-lbl {
+  font-family: Consolas, monospace;
+  font-size: 11px;
+  font-weight: 800;
+  color: #991b1b;
+}
+
+.cur-card {
+  padding: 8px;
+  border-radius: 6px;
+  border: 1px solid #d5cbb4;
+  background: #fffdf7;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.cur-presets {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  gap: 5px;
+}
+
+.cur-preset-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 6px 4px;
+  border-radius: 6px;
+  border: 1.5px solid #d5cbb4;
+  background: #f9f5ea;
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.cur-preset-btn.active {
+  background: #fff1bf;
+  border-color: #d98d0b;
+}
+
+.cur-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.cur-test-pad {
+  flex: 1;
+  min-height: 76px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 10px;
+  border-radius: 8px;
+  border: 2px dashed #d9a441;
+  background: linear-gradient(135deg, #fff9e6 0%, #ffecc2 100%);
+  color: #5c3818;
+  font-size: 12px;
+}
+
+/* ---------------- Arcade Games & Game Boy Handheld Deck ---------------- */
+.arc-layout {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  background: #1f2937;
+}
+
+.arc-pill {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #fff5cc;
+  border: 1px solid #c99a2e;
+  color: #3c220c;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.arc-stage {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px;
+  background: #161d2a;
+  overflow: hidden;
+}
+
+.arc-canvas {
+  max-width: 100%;
+  max-height: 100%;
+  border: 2px solid #f5b82e;
+  border-radius: 6px;
+  background: #7ec4ff;
+  touch-action: none;
+}
+
+/* Bottom controller deck hidden on desktop unless toggled via Pad button, ALWAYS shown in Mobile mode! */
+.gb-deck {
+  display: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 22px;
+  background: linear-gradient(180deg, #cfd6df 0%, #b4beca 100%);
+  border-top: 3px solid #6b7684;
+  flex-shrink: 0;
+  user-select: none;
+  touch-action: none;
+}
+
+body.mode-dsi .gb-deck,
+.gb-shell.show-pad .gb-deck {
+  display: flex;
+}
+
+body.mode-dsi .gb-top-stage {
+  flex: 1.05;
+  padding: 8px;
+  background: #232830;
+  border-bottom: 4px solid #4d5664;
+}
+
+.gb-joy-wrap,
+.gb-ab-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.gb-joy-base {
+  position: relative;
+  width: 96px;
+  height: 96px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #556070 0%, #2d3540 100%);
+  border: 3px solid #1b222b;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  touch-action: none;
+}
+
+.gb-joy-knob {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #f5f7fa 0%, #9aa6b5 100%);
+  border: 2px solid #2d3540;
+  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.4);
+  pointer-events: none;
+}
+
+.gb-brand {
+  font-size: 13px;
+  font-weight: 900;
+  letter-spacing: 2px;
+  color: #46515f;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.6);
+}
+
+.gb-ab-pair {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  transform: rotate(-16deg);
+}
+
+.gb-btn {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  border: 3px solid #591326;
+  background: radial-gradient(circle at 35% 30%, #e6496e 0%, #a82043 100%);
+  color: #fff5f7;
+  font-size: 16px;
+  font-weight: 900;
+  box-shadow: 0 4px 0 #591326;
+  touch-action: none;
+}
+
+.gb-btn.is-down {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 #591326;
+}
+
+.gb-lbl {
+  font-size: 9px;
+  font-weight: 900;
+  color: #46515f;
+  letter-spacing: 0.5px;
+}

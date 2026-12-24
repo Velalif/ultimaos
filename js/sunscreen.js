@@ -1,5 +1,5 @@
 /* =========================================================================
-   Sunscreen Capture — In-Page Full UltimaOS Screen Recorder (v3.6)
+   SunScreen Capture — In-Page Full UltimaOS Screen Recorder (v3.8)
    - Default mode: ZERO-POPUP live DOM + Canvas compositor that captures the
      ENTIRE UltimaOS screen (wallpaper, icons, ALL windows, toolbars, buttons,
      Start menu, taskbar, canvases, inline SVGs, same-origin iframes & cursor)
@@ -982,7 +982,7 @@
           timerLbl
         ]),
         el("label", { class: "sunscreen-check" }, [audioCheck, el("span", { text: "Record UltimaOS Audio Only (Sound FX, BoomBox, VoxDAW)" })]),
-        el("label", { class: "sunscreen-check" }, [autoHideCheck, el("span", { text: "Hide Sunscreen window while recording (shows tiny Stop pill)" })]),
+        el("label", { class: "sunscreen-check" }, [autoHideCheck, el("span", { text: "Hide SunScreen window while recording (shows tiny Stop pill)" })]),
         el("div", { class: "sunscreen-row" }, [btnRecord]),
         statusText
       ]),
