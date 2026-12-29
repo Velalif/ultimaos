@@ -171,6 +171,23 @@
     if (!clean) return;
     var exists = folderNames.some(function (f) { return f.toLowerCase() === clean.toLowerCase(); });
     if (exists) return;
+
+    // Place nested subfolders right underneath their parent (sorted cleanly)
+    var slashIdx = clean.lastIndexOf("/");
+    if (slashIdx !== -1) {
+      var parentPath = clean.slice(0, slashIdx);
+      var parentIdx = folderNames.findIndex(function (f) { return f.toLowerCase() === parentPath.toLowerCase(); });
+      if (parentIdx !== -1) {
+        var prefix = folderNames[parentIdx].toLowerCase() + "/";
+        var insertAt = parentIdx + 1;
+        while (insertAt < folderNames.length && folderNames[insertAt].toLowerCase().indexOf(prefix) === 0) {
+          insertAt++;
+        }
+        folderNames.splice(insertAt, 0, clean);
+        return;
+      }
+    }
+
     var binIdx = folderNames.indexOf("Recycle Bin");
     if (binIdx !== -1) folderNames.splice(binIdx, 0, clean);
     else folderNames.push(clean);
@@ -331,6 +348,17 @@
     });
   }
 
+  function listChildFolders(parentId) {
+    var q =
+      "'" + escapeQueryVal(parentId) + "' in parents" +
+      " and mimeType='application/vnd.google-apps.folder' and trashed=false";
+    var url = API_BASE + "/files?q=" + encodeURIComponent(q) + "&fields=files(id,name)&pageSize=100&spaces=drive";
+    return authFetch(url)
+      .then(function (res) { return res.ok ? res.json() : { files: [] }; })
+      .then(function (data) { return data.files || []; })
+      .catch(function () { return []; });
+  }
+
   function ensureRootStructure() {
     return ensureFolder(ROOT_FOLDER_NAME, null).then(function (rootId) {
       rootFolderId = rootId;
@@ -345,48 +373,292 @@
         });
       });
       return chain.then(function () {
-        var q =
-          "'" + escapeQueryVal(rootId) + "' in parents" +
-          " and mimeType='application/vnd.google-apps.folder' and trashed=false";
-        var url = API_BASE + "/files?q=" + encodeURIComponent(q) + "&fields=files(id,name)&pageSize=100&spaces=drive";
-        return authFetch(url)
-          .then(function (res) { return res.ok ? res.json() : { files: [] }; })
-          .then(function (data) {
-            (data.files || []).forEach(function (f) {
-              if (!f || !f.name || !f.id) return;
-              registerFolderName(f.name);
-              folderIds[f.name] = f.id;
-            });
-            return { rootFolderId: rootFolderId, folderIds: Object.assign({}, folderIds), folders: folderNames.slice() };
-          })
-          .catch(function () {
-            return { rootFolderId: rootFolderId, folderIds: Object.assign({}, folderIds), folders: folderNames.slice() };
+        // BFS discover custom top-level & nested subfolders (up to depth 5)
+        var queue = [];
+        return listChildFolders(rootId).then(function (topChildren) {
+          topChildren.forEach(function (f) {
+            if (!f || !f.name || !f.id) return;
+            registerFolderName(f.name);
+            folderIds[f.name] = f.id;
+            if (f.name.toLowerCase() !== "recycle bin") {
+              queue.push({ path: f.name, id: f.id, depth: 1 });
+            }
           });
+          // Also scan default folders (except Recycle Bin) for nested subfolders
+          DEFAULT_SUBFOLDERS.forEach(function (dn) {
+            if (dn === "Recycle Bin" || !folderIds[dn]) return;
+            if (!queue.some(function (q) { return q.path === dn; })) {
+              queue.push({ path: dn, id: folderIds[dn], depth: 1 });
+            }
+          });
+
+          function drainQueue() {
+            if (!queue.length) {
+              return Promise.resolve({
+                rootFolderId: rootFolderId,
+                folderIds: Object.assign({}, folderIds),
+                folders: folderNames.slice()
+              });
+            }
+            var cur = queue.shift();
+            if (cur.depth >= 5) return drainQueue();
+            return listChildFolders(cur.id).then(function (children) {
+              children.forEach(function (ch) {
+                if (!ch || !ch.name || !ch.id) return;
+                if (/[\\\/]/.test(ch.name)) return;
+                var fullPath = cur.path + "/" + ch.name;
+                registerFolderName(fullPath);
+                folderIds[fullPath] = ch.id;
+                queue.push({ path: fullPath, id: ch.id, depth: cur.depth + 1 });
+              });
+              return drainQueue();
+            });
+          }
+
+          return drainQueue();
+        }).catch(function () {
+          return { rootFolderId: rootFolderId, folderIds: Object.assign({}, folderIds), folders: folderNames.slice() };
+        });
       });
     });
   }
 
-  function createSubfolder(name) {
+  function refreshFolders() {
+    if (!connected) return Promise.resolve(folderNames.slice());
+    if (!rootFolderId) return ensureRootStructure().then(function () { return folderNames.slice(); });
+
+    var nextIds = {};
+    var nextNames = DEFAULT_SUBFOLDERS.slice();
+
+    function reg(name) {
+      var clean = String(name || "").trim();
+      if (!clean) return;
+      if (nextNames.some(function (f) { return f.toLowerCase() === clean.toLowerCase(); })) return;
+      var slashIdx = clean.lastIndexOf("/");
+      if (slashIdx !== -1) {
+        var parentPath = clean.slice(0, slashIdx);
+        var parentIdx = nextNames.findIndex(function (f) { return f.toLowerCase() === parentPath.toLowerCase(); });
+        if (parentIdx !== -1) {
+          var prefix = nextNames[parentIdx].toLowerCase() + "/";
+          var insertAt = parentIdx + 1;
+          while (insertAt < nextNames.length && nextNames[insertAt].toLowerCase().indexOf(prefix) === 0) {
+            insertAt++;
+          }
+          nextNames.splice(insertAt, 0, clean);
+          return;
+        }
+      }
+      var binIdx = nextNames.indexOf("Recycle Bin");
+      if (binIdx !== -1) nextNames.splice(binIdx, 0, clean);
+      else nextNames.push(clean);
+    }
+
+    return listChildFolders(rootFolderId).then(function (topChildren) {
+      var queue = [];
+      topChildren.forEach(function (f) {
+        if (!f || !f.name || !f.id || /[\\\/]/.test(f.name)) return;
+        reg(f.name);
+        nextIds[f.name] = f.id;
+        if (f.name.toLowerCase() !== "recycle bin") {
+          queue.push({ path: f.name, id: f.id, depth: 1 });
+        }
+      });
+
+      // Ensure default folders exist if missing from top-level scan
+      var ensureChain = Promise.resolve();
+      DEFAULT_SUBFOLDERS.forEach(function (dn) {
+        if (nextIds[dn]) {
+          if (dn !== "Recycle Bin" && !queue.some(function (q) { return q.path === dn; })) {
+            queue.push({ path: dn, id: nextIds[dn], depth: 1 });
+          }
+          return;
+        }
+        ensureChain = ensureChain.then(function () {
+          return ensureFolder(dn, rootFolderId).then(function (id) {
+            nextIds[dn] = id;
+            if (dn !== "Recycle Bin") queue.push({ path: dn, id: id, depth: 1 });
+          });
+        });
+      });
+
+      return ensureChain.then(function () {
+        function drainQueue() {
+          if (!queue.length) {
+            folderIds = nextIds;
+            folderNames = nextNames;
+            saveSession();
+            emitDriveChange();
+            return Promise.resolve({
+              rootFolderId: rootFolderId,
+              folderIds: Object.assign({}, folderIds),
+              folders: folderNames.slice()
+            });
+          }
+          var cur = queue.shift();
+          if (cur.depth >= 5) return drainQueue();
+          return listChildFolders(cur.id).then(function (children) {
+            children.forEach(function (ch) {
+              if (!ch || !ch.name || !ch.id || /[\\\/]/.test(ch.name)) return;
+              var fullPath = cur.path + "/" + ch.name;
+              reg(fullPath);
+              nextIds[fullPath] = ch.id;
+              queue.push({ path: fullPath, id: ch.id, depth: cur.depth + 1 });
+            });
+            return drainQueue();
+          });
+        }
+        return drainQueue();
+      });
+    }).catch(function () {
+      return { rootFolderId: rootFolderId, folderIds: Object.assign({}, folderIds), folders: folderNames.slice() };
+    });
+  }
+
+  function createSubfolder(name, parentPath) {
     if (!connected || !rootFolderId) {
       return Promise.reject(new Error("Connect Google Drive first."));
     }
     var clean = String(name || "").trim();
-    if (!clean || /[\\\/]/.test(clean) || clean === ".." || clean.toLowerCase() === "recycle bin") {
+    if (!clean || /[\\\/]/.test(clean) || clean === "." || clean === ".." || clean.toLowerCase() === "recycle bin") {
       return Promise.reject(new Error("Invalid folder name."));
     }
-    var dup = folderNames.some(function (f) { return f.toLowerCase() === clean.toLowerCase(); });
-    if (dup && folderIds[clean]) {
-      return Promise.resolve(clean);
+    var pPath = String(parentPath || "").trim().replace(/^\/+|\/+$/g, "");
+    if (pPath && (pPath.toLowerCase() === "recycle bin" || pPath.toLowerCase().indexOf("recycle bin/") === 0)) {
+      return Promise.reject(new Error("Cannot create folders inside Recycle Bin."));
+    }
+    var parentId = rootFolderId;
+    if (pPath) {
+      parentId = folderIds[pPath];
+      if (!parentId) return Promise.reject(new Error("Parent folder not found: " + pPath));
+    }
+    var fullPath = pPath ? (pPath + "/" + clean) : clean;
+    var dup = folderNames.some(function (f) { return f.toLowerCase() === fullPath.toLowerCase(); });
+    if (dup && folderIds[fullPath]) {
+      return Promise.resolve(fullPath);
     }
     if (dup) {
-      return Promise.reject(new Error("Folder '" + clean + "' already exists."));
+      return Promise.reject(new Error("Folder '" + fullPath + "' already exists."));
     }
-    return ensureFolder(clean, rootFolderId).then(function (id) {
-      folderIds[clean] = id;
-      registerFolderName(clean);
+    return ensureFolder(clean, parentId).then(function (id) {
+      folderIds[fullPath] = id;
+      registerFolderName(fullPath);
       emitDriveChange();
       saveSession();
-      return clean;
+      return fullPath;
+    });
+  }
+
+  function isDefaultSubfolder(pathStr) {
+    var low = String(pathStr || "").toLowerCase();
+    return DEFAULT_SUBFOLDERS.some(function (f) { return f.toLowerCase() === low; });
+  }
+
+  function remapDriveFolderTree(oldPath, newPath) {
+    var oldPrefix = oldPath + "/";
+    var nextIds = {};
+    Object.keys(folderIds).forEach(function (k) {
+      if (k === oldPath) nextIds[newPath] = folderIds[k];
+      else if (k.indexOf(oldPrefix) === 0) nextIds[newPath + k.slice(oldPath.length)] = folderIds[k];
+      else nextIds[k] = folderIds[k];
+    });
+    folderIds = nextIds;
+
+    var rebuilt = DEFAULT_SUBFOLDERS.slice();
+    var others = folderNames.map(function (fn) {
+      if (fn === oldPath) return newPath;
+      if (fn.indexOf(oldPrefix) === 0) return newPath + fn.slice(oldPath.length);
+      return fn;
+    }).filter(function (fn) {
+      return !isDefaultSubfolder(fn);
+    }).sort(function (a, b) {
+      var da = a.split("/").length, db = b.split("/").length;
+      return da !== db ? da - db : a.localeCompare(b);
+    });
+    folderNames = rebuilt;
+    others.forEach(registerFolderName);
+  }
+
+  function renameFolder(folderPath, newLeafName) {
+    if (!connected || !rootFolderId) return Promise.reject(new Error("Connect Google Drive first."));
+    if (!folderIds[folderPath]) return Promise.reject(new Error("Folder not found: " + folderPath));
+    if (isDefaultSubfolder(folderPath)) return Promise.reject(new Error("Default system folders cannot be renamed."));
+    var clean = String(newLeafName || "").trim();
+    if (!clean || /[\\\/]/.test(clean) || clean === "." || clean === ".." || clean.toLowerCase() === "recycle bin") {
+      return Promise.reject(new Error("Invalid folder name."));
+    }
+    var slashIdx = folderPath.lastIndexOf("/");
+    var parentPath = slashIdx !== -1 ? folderPath.slice(0, slashIdx) : "";
+    var newPath = parentPath ? (parentPath + "/" + clean) : clean;
+    if (newPath === folderPath) return Promise.resolve(folderPath);
+    if (folderNames.some(function (f) { return f.toLowerCase() === newPath.toLowerCase(); })) {
+      return Promise.reject(new Error("A folder named '" + newPath + "' already exists."));
+    }
+    return authFetch(API_BASE + "/files/" + encodeURIComponent(folderIds[folderPath]) + "?fields=id,name", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: clean })
+    }).then(function (res) {
+      if (!res.ok) throw new Error("Failed to rename folder in Google Drive.");
+      remapDriveFolderTree(folderPath, newPath);
+      saveSession();
+      emitDriveChange();
+      return newPath;
+    });
+  }
+
+  function moveFolder(folderPath, destParentPath) {
+    if (!connected || !rootFolderId) return Promise.reject(new Error("Connect Google Drive first."));
+    if (!folderIds[folderPath]) return Promise.reject(new Error("Folder not found: " + folderPath));
+    if (isDefaultSubfolder(folderPath)) return Promise.reject(new Error("Default system folders cannot be moved."));
+    var dest = String(destParentPath || "").trim().replace(/^\/+|\/+$/g, "");
+    if (dest && (dest.toLowerCase() === "recycle bin" || dest.toLowerCase().indexOf("recycle bin/") === 0)) {
+      return Promise.reject(new Error("Use Move to Bin to remove folders."));
+    }
+    if (dest === folderPath || (dest && dest.indexOf(folderPath + "/") === 0)) {
+      return Promise.reject(new Error("Cannot move a folder into itself."));
+    }
+    var slashIdx = folderPath.lastIndexOf("/");
+    var oldParentPath = slashIdx !== -1 ? folderPath.slice(0, slashIdx) : "";
+    var leaf = slashIdx !== -1 ? folderPath.slice(slashIdx + 1) : folderPath;
+    var newPath = dest ? (dest + "/" + leaf) : leaf;
+    if (newPath === folderPath) return Promise.resolve(folderPath);
+    if (folderNames.some(function (f) { return f.toLowerCase() === newPath.toLowerCase(); })) {
+      return Promise.reject(new Error("A folder named '" + newPath + "' already exists."));
+    }
+    var addId = dest ? folderIds[dest] : rootFolderId;
+    var removeId = oldParentPath ? folderIds[oldParentPath] : rootFolderId;
+    if (!addId) return Promise.reject(new Error("Destination folder not found: " + dest));
+    var qs = "addParents=" + encodeURIComponent(addId);
+    if (removeId && removeId !== addId) qs += "&removeParents=" + encodeURIComponent(removeId);
+    qs += "&fields=id,parents";
+    return authFetch(API_BASE + "/files/" + encodeURIComponent(folderIds[folderPath]) + "?" + qs, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: "{}"
+    }).then(function (res) {
+      if (!res.ok) throw new Error("Failed to move folder in Google Drive.");
+      remapDriveFolderTree(folderPath, newPath);
+      saveSession();
+      emitDriveChange();
+      return newPath;
+    });
+  }
+
+  function trashFolder(folderPath) {
+    if (!connected || !rootFolderId) return Promise.reject(new Error("Connect Google Drive first."));
+    if (!folderIds[folderPath]) return Promise.reject(new Error("Folder not found: " + folderPath));
+    if (isDefaultSubfolder(folderPath)) return Promise.reject(new Error("Default system folders cannot be deleted."));
+    var prefix = folderPath + "/";
+    return trashFile(folderIds[folderPath]).then(function () {
+      Object.keys(folderIds).forEach(function (k) {
+        if (k === folderPath || k.indexOf(prefix) === 0) delete folderIds[k];
+      });
+      folderNames = folderNames.filter(function (fn) {
+        return fn !== folderPath && fn.indexOf(prefix) !== 0;
+      });
+      saveSession();
+      emitDriveChange();
+      return true;
     });
   }
 
@@ -548,25 +820,35 @@
     });
     if (!parentClauses.length) return Promise.resolve([]);
 
-    var q =
-      "(" + parentClauses.join(" or ") + ")" +
-      " and mimeType!='application/vnd.google-apps.folder' and trashed=false";
-    var url =
-      API_BASE + "/files?q=" + encodeURIComponent(q) +
-      "&fields=files(id,name,mimeType,modifiedTime,parents,appProperties)" +
-      "&pageSize=200&spaces=drive";
+    // Query in chunks of 20 folders to stay safely under Drive query length limits
+    var chunks = [];
+    for (var ci = 0; ci < parentClauses.length; ci += 20) {
+      chunks.push(parentClauses.slice(ci, ci + 20));
+    }
 
-    return authFetch(url)
-      .then(function (res) {
+    return Promise.all(chunks.map(function (chunk) {
+      var q =
+        "(" + chunk.join(" or ") + ")" +
+        " and mimeType!='application/vnd.google-apps.folder' and trashed=false";
+      var url =
+        API_BASE + "/files?q=" + encodeURIComponent(q) +
+        "&fields=files(id,name,mimeType,modifiedTime,parents,appProperties)" +
+        "&pageSize=200&spaces=drive";
+      return authFetch(url).then(function (res) {
         if (!res.ok) throw new Error("Failed to list UltimaOS Drive files.");
         return res.json();
-      })
-      .then(function (data) {
-        var out = (data.files || []).map(function (f) {
+      });
+    })).then(function (results) {
+      var seen = {};
+      var out = [];
+      results.forEach(function (data) {
+        (data.files || []).forEach(function (f) {
+          if (!f || !f.id || seen[f.id]) return;
+          seen[f.id] = true;
           var pid = (f.parents && f.parents[0]) || "";
           var folder = idToFolder[pid] || "Documents";
           var type = inferType(f);
-          return {
+          out.push({
             id: "drv_" + f.id,
             driveId: f.id,
             folder: folder,
@@ -577,10 +859,11 @@
             content: "",
             contentLoaded: false,
             updatedAt: f.modifiedTime ? Date.parse(f.modifiedTime) : Date.now()
-          };
+          });
         });
-        return out;
       });
+      return out;
+    });
   }
 
   function downloadContent(driveId, type) {
@@ -677,6 +960,21 @@
     });
   }
 
+  function renameFile(driveId, newName) {
+    var clean = String(newName || "").trim();
+    if (!clean || /[\\\/]/.test(clean)) {
+      return Promise.reject(new Error("Invalid file name."));
+    }
+    return authFetch(API_BASE + "/files/" + encodeURIComponent(driveId) + "?fields=id,name,modifiedTime", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: clean })
+    }).then(function (res) {
+      if (!res.ok) throw new Error("Failed to rename file in Google Drive.");
+      return res.json();
+    });
+  }
+
   function trashFile(driveId) {
     return authFetch(API_BASE + "/files/" + encodeURIComponent(driveId), {
       method: "PATCH",
@@ -694,6 +992,9 @@
     SUBFOLDERS: DEFAULT_SUBFOLDERS,
     getFolders: function () { return folderNames.slice(); },
     createSubfolder: createSubfolder,
+    renameFolder: renameFolder,
+    moveFolder: moveFolder,
+    trashFolder: trashFolder,
     isSupportedOrigin: isSupportedOrigin,
     isConnected: function () { return connected; },
     getUser: function () { return Object.assign({}, userInfo); },
@@ -705,10 +1006,12 @@
     restoreSession: restoreSession,
     silentRefresh: silentRefresh,
     ensureRootStructure: ensureRootStructure,
+    refreshFolders: refreshFolders,
     listAllFiles: listAllFiles,
     downloadContent: downloadContent,
     uploadFile: uploadFile,
     moveFile: moveFile,
+    renameFile: renameFile,
     trashFile: trashFile
   };
 })();

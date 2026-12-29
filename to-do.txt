@@ -1,0 +1,32 @@
+UltimaOS & SunSoft — Brainstorm / To-Do List
+============================================
+
+[ ] UltimaOS Console Mode (Steam Deck / Gamepad)
+    - Add a 3rd layout toggle alongside Desktop & Mobile designed for controller navigation on Steam Deck.
+
+[ ] Custom UltimaOS Emoji Pack
+    - Sunflower / SunSoft themed custom emoji sprites for notes, titles, and chats.
+
+[ ] SunPaint Advance — Future Upgrades
+    - Shape tweening (morph one vector shape into another)
+    - Unified Symbol system: editable timeline inside any symbol (with button states on frames instead of rigid 3-type split)
+    - Investigate iPad F8 / Convert-to-Symbol issue
+    - Optional save/open directly to UltimaOS Google Drive
+    - Rework & refine Blob (Fill) Brush tool (vector curve/contour math study & smoother shape merging)
+
+[ ] Meadow3D — Future Upgrades (from Notes4.txt)
+    - Face & Edge selection/grab modes alongside Vertex mode
+    - Click empty space to deselect all objects
+    - Combine Pan / Move / Rotate into one cycling toggle button
+    - Subdivide button to add vertices along edges
+    - Editable frame count in timeline
+    - Fix Shaded mode toggle so it clearly differs from Edges
+
+[ ] SunCards — Flash Card Study App
+    - Create, organize into decks, flip, and study custom flash cards inside UltimaOS.
+
+[x] Custom Glitter Cursor & Cursor Editor
+    - Implemented in UltimaOS v4 as SunCursor (32×32 pixel editor + 5 presets + glitter trails!)
+
+[x] New Games (from Notes4.txt)
+    - Implemented in UltimaOS v4: SunFlap & SunnyHop (with Game Boy-style Mobile joystick + A/B deck!)

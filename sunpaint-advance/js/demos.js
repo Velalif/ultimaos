@@ -40,35 +40,140 @@
     };
   }
 
+  function makeStaticSym(id, name, playMode, items, totalFrames) {
+    return {
+      id: id,
+      name: name,
+      playMode: playMode,
+      kind: playMode === "button" ? "button" : "symbol",
+      totalFrames: totalFrames || (playMode === "button" ? 3 : 1),
+      layers: [
+        {
+          id: id + "_l1",
+          name: "Art",
+          role: "normal",
+          visible: true,
+          locked: false,
+          keyframes: [
+            { frame: 1, tween: "none", action: { kind: "none", targetFrame: 1, js: "" }, items: items }
+          ]
+        }
+      ]
+    };
+  }
+
   function createSunflowerCatcherDemo() {
     var library = {
       sym_play_btn: {
         id: "sym_play_btn",
         name: "Play Button",
+        playMode: "button",
         kind: "button",
-        items: [
-          { id: "pb_r", type: "rect", x: 0, y: 0, w: 150, h: 48, radius: 12, fillColor: "#f5b82e", strokeColor: "#2d1b0b", strokeWidth: 3, opacity: 1, scaleX: 1, scaleY: 1, rotation: 0 },
-          { id: "pb_t", type: "text", x: 0, y: 1, content: "▶ PLAY", fontFamily: "Tahoma, sans-serif", fontSize: 22, bold: true, color: "#2d1b0b", outlineColor: "none", opacity: 1, scaleX: 1, scaleY: 1, rotation: 0 }
+        totalFrames: 3,
+        layers: [
+          {
+            id: "pb_l1",
+            name: "Button States",
+            role: "normal",
+            visible: true,
+            locked: false,
+            keyframes: [
+              {
+                frame: 1, tween: "none", action: { kind: "none", targetFrame: 1, js: "" },
+                items: [
+                  { id: "pb_r", type: "rect", x: 0, y: 0, w: 150, h: 48, radius: 12, fillColor: "#f5b82e", strokeColor: "#2d1b0b", strokeWidth: 3, opacity: 1, scaleX: 1, scaleY: 1, rotation: 0 },
+                  { id: "pb_t", type: "text", x: 0, y: 1, content: "▶ PLAY", fontFamily: "Tahoma, sans-serif", fontSize: 22, bold: true, color: "#2d1b0b", outlineColor: "none", opacity: 1, scaleX: 1, scaleY: 1, rotation: 0 }
+                ]
+              },
+              {
+                frame: 2, tween: "none", action: { kind: "none", targetFrame: 1, js: "" },
+                items: [
+                  { id: "pb_r2", type: "rect", x: 0, y: 0, w: 158, h: 52, radius: 13, fillColor: "#ffe37a", strokeColor: "#b45309", strokeWidth: 3.5, opacity: 1, scaleX: 1, scaleY: 1, rotation: 0 },
+                  { id: "pb_t2", type: "text", x: 0, y: 1, content: "▶ PLAY!", fontFamily: "Tahoma, sans-serif", fontSize: 23, bold: true, color: "#2d1b0b", outlineColor: "none", opacity: 1, scaleX: 1, scaleY: 1, rotation: 0 }
+                ]
+              },
+              {
+                frame: 3, tween: "none", action: { kind: "none", targetFrame: 1, js: "" },
+                items: [
+                  { id: "pb_r3", type: "rect", x: 0, y: 2, w: 146, h: 45, radius: 11, fillColor: "#d99316", strokeColor: "#2d1b0b", strokeWidth: 3, opacity: 1, scaleX: 1, scaleY: 1, rotation: 0 },
+                  { id: "pb_t3", type: "text", x: 0, y: 3, content: "▶ PLAY", fontFamily: "Tahoma, sans-serif", fontSize: 21, bold: true, color: "#fff8db", outlineColor: "none", opacity: 1, scaleX: 1, scaleY: 1, rotation: 0 }
+                ]
+              }
+            ]
+          }
         ]
       },
-      sym_menu_btn: {
-        id: "sym_menu_btn",
-        name: "Menu Button",
-        kind: "button",
-        items: [
-          { id: "mb_r", type: "rect", x: 0, y: 0, w: 76, h: 28, radius: 7, fillColor: "#e8f1fb", strokeColor: "#1e5799", strokeWidth: 2, opacity: 1, scaleX: 1, scaleY: 1, rotation: 0 },
-          { id: "mb_t", type: "text", x: 0, y: 1, content: "Menu", fontFamily: "Tahoma, sans-serif", fontSize: 13, bold: true, color: "#1e5799", outlineColor: "none", opacity: 1, scaleX: 1, scaleY: 1, rotation: 0 }
-        ]
-      },
+      sym_menu_btn: makeStaticSym("sym_menu_btn", "Menu Button", "button", [
+        { id: "mb_r", type: "rect", x: 0, y: 0, w: 76, h: 28, radius: 7, fillColor: "#e8f1fb", strokeColor: "#1e5799", strokeWidth: 2, opacity: 1, scaleX: 1, scaleY: 1, rotation: 0 },
+        { id: "mb_t", type: "text", x: 0, y: 1, content: "Menu", fontFamily: "Tahoma, sans-serif", fontSize: 13, bold: true, color: "#1e5799", outlineColor: "none", opacity: 1, scaleX: 1, scaleY: 1, rotation: 0 }
+      ], 3),
       sym_sunflower: {
         id: "sym_sunflower",
         name: "Sunflower Star",
-        kind: "button",
-        items: [
-          { id: "sf_petals", type: "fill", contours: starContours(38, 22, 8), fillColor: "#f7c948", opacity: 1, x: 0, y: 0, scaleX: 1, scaleY: 1, rotation: 0 },
-          { id: "sf_ring", type: "oval", x: 0, y: 0, w: 32, h: 32, fillColor: "#5c3818", strokeColor: "#2d1b0b", strokeWidth: 3, opacity: 1, scaleX: 1, scaleY: 1, rotation: 0 },
-          { id: "sf_el", type: "oval", x: -6, y: -3, w: 5, h: 6, fillColor: "#fff3b0", strokeColor: "none", strokeWidth: 0, opacity: 1, scaleX: 1, scaleY: 1, rotation: 0 },
-          { id: "sf_er", type: "oval", x: 6, y: -3, w: 5, h: 6, fillColor: "#fff3b0", strokeColor: "none", strokeWidth: 0, opacity: 1, scaleX: 1, scaleY: 1, rotation: 0 }
+        playMode: "loop",
+        kind: "symbol",
+        totalFrames: 8,
+        layers: [
+          {
+            id: "sf_eyes",
+            name: "Face",
+            role: "normal",
+            visible: true,
+            locked: false,
+            keyframes: [
+              {
+                frame: 1, tween: "none", action: { kind: "none", targetFrame: 1, js: "" },
+                items: [
+                  { id: "sf_el", type: "oval", x: -6, y: -3, w: 5, h: 6, fillColor: "#fff3b0", strokeColor: "none", strokeWidth: 0, opacity: 1, scaleX: 1, scaleY: 1, rotation: 0 },
+                  { id: "sf_er", type: "oval", x: 6, y: -3, w: 5, h: 6, fillColor: "#fff3b0", strokeColor: "none", strokeWidth: 0, opacity: 1, scaleX: 1, scaleY: 1, rotation: 0 }
+                ]
+              },
+              {
+                frame: 6, tween: "none", action: { kind: "none", targetFrame: 1, js: "" },
+                items: [
+                  { id: "sf_elb", type: "oval", x: -6, y: -2, w: 6, h: 2, fillColor: "#fff3b0", strokeColor: "none", strokeWidth: 0, opacity: 1, scaleX: 1, scaleY: 1, rotation: 0 },
+                  { id: "sf_erb", type: "oval", x: 6, y: -2, w: 6, h: 2, fillColor: "#fff3b0", strokeColor: "none", strokeWidth: 0, opacity: 1, scaleX: 1, scaleY: 1, rotation: 0 }
+                ]
+              },
+              {
+                frame: 7, tween: "none", action: { kind: "none", targetFrame: 1, js: "" },
+                items: [
+                  { id: "sf_el2", type: "oval", x: -6, y: -3, w: 5, h: 6, fillColor: "#fff3b0", strokeColor: "none", strokeWidth: 0, opacity: 1, scaleX: 1, scaleY: 1, rotation: 0 },
+                  { id: "sf_er2", type: "oval", x: 6, y: -3, w: 5, h: 6, fillColor: "#fff3b0", strokeColor: "none", strokeWidth: 0, opacity: 1, scaleX: 1, scaleY: 1, rotation: 0 }
+                ]
+              }
+            ]
+          },
+          {
+            id: "sf_body",
+            name: "Petals",
+            role: "normal",
+            visible: true,
+            locked: false,
+            keyframes: [
+              {
+                frame: 1, tween: "motion", ease: "inOut", action: { kind: "none", targetFrame: 1, js: "" },
+                items: [
+                  { id: "sf_petals", type: "fill", contours: starContours(38, 22, 8), fillColor: "#f7c948", opacity: 1, x: 0, y: 0, scaleX: 1, scaleY: 1, rotation: 0 },
+                  { id: "sf_ring", type: "oval", x: 0, y: 0, w: 32, h: 32, fillColor: "#5c3818", strokeColor: "#2d1b0b", strokeWidth: 3, opacity: 1, scaleX: 1, scaleY: 1, rotation: 0 }
+                ]
+              },
+              {
+                frame: 5, tween: "motion", ease: "inOut", action: { kind: "none", targetFrame: 1, js: "" },
+                items: [
+                  { id: "sf_petals", type: "fill", contours: starContours(38, 22, 8), fillColor: "#f7c948", opacity: 1, x: 0, y: 0, scaleX: 1.07, scaleY: 1.07, rotation: 22.5 },
+                  { id: "sf_ring", type: "oval", x: 0, y: 0, w: 32, h: 32, fillColor: "#5c3818", strokeColor: "#2d1b0b", strokeWidth: 3, opacity: 1, scaleX: 1, scaleY: 1, rotation: 0 }
+                ]
+              },
+              {
+                frame: 8, tween: "none", action: { kind: "none", targetFrame: 1, js: "" },
+                items: [
+                  { id: "sf_petals", type: "fill", contours: starContours(38, 22, 8), fillColor: "#f7c948", opacity: 1, x: 0, y: 0, scaleX: 1, scaleY: 1, rotation: 45 },
+                  { id: "sf_ring", type: "oval", x: 0, y: 0, w: 32, h: 32, fillColor: "#5c3818", strokeColor: "#2d1b0b", strokeWidth: 3, opacity: 1, scaleX: 1, scaleY: 1, rotation: 0 }
+                ]
+              }
+            ]
+          }
         ]
       }
     };
@@ -163,15 +268,10 @@
 
   function createDressUpDemo() {
     function makeTabBtn(id, label, bg) {
-      return {
-        id: id,
-        name: label + " Button",
-        kind: "button",
-        items: [
-          { id: id + "_r", type: "rect", x: 0, y: 0, w: 108, h: 34, radius: 8, fillColor: bg, strokeColor: "#2d1b0b", strokeWidth: 2.5, opacity: 1, scaleX: 1, scaleY: 1, rotation: 0 },
-          { id: id + "_t", type: "text", x: 0, y: 1, content: label, fontFamily: "Tahoma, sans-serif", fontSize: 14, bold: true, color: "#2d1b0b", outlineColor: "none", opacity: 1, scaleX: 1, scaleY: 1, rotation: 0 }
-        ]
-      };
+      return makeStaticSym(id, label + " Button", "button", [
+        { id: id + "_r", type: "rect", x: 0, y: 0, w: 108, h: 34, radius: 8, fillColor: bg, strokeColor: "#2d1b0b", strokeWidth: 2.5, opacity: 1, scaleX: 1, scaleY: 1, rotation: 0 },
+        { id: id + "_t", type: "text", x: 0, y: 1, content: label, fontFamily: "Tahoma, sans-serif", fontSize: 14, bold: true, color: "#2d1b0b", outlineColor: "none", opacity: 1, scaleX: 1, scaleY: 1, rotation: 0 }
+      ], 3);
     }
 
     var library = {
@@ -179,21 +279,16 @@
       btn_hat: makeTabBtn("btn_hat", "Sun Hat", "#ffe08a"),
       btn_crown: makeTabBtn("btn_crown", "Star Crown", "#ffd1dc"),
       btn_dance: makeTabBtn("btn_dance", "Dance!", "#b7f0ad"),
-      sym_buddy: {
-        id: "sym_buddy",
-        name: "Vector Buddy",
-        kind: "graphic",
-        items: [
-          // Torso (vector fill + vector stroke on top!)
-          { id: "bd_fill", type: "fill", contours: [[[-34, 18], [34, 18], [42, 86], [-42, 86]]], fillColor: "#f5b82e", opacity: 1, x: 0, y: 0, scaleX: 1, scaleY: 1, rotation: 0 },
-          { id: "bd_line", type: "stroke", points: [[-34, 18], [34, 18], [42, 86], [-42, 86], [-34, 18]], strokeColor: "#2d1b0b", strokeWidth: 3.5, opacity: 1, x: 0, y: 0, scaleX: 1, scaleY: 1, rotation: 0 },
-          // Head
-          { id: "hd", type: "oval", x: 0, y: -16, w: 82, h: 74, fillColor: "#ffe8c8", strokeColor: "#2d1b0b", strokeWidth: 3.5, opacity: 1, scaleX: 1, scaleY: 1, rotation: 0 },
-          { id: "el", type: "oval", x: -15, y: -20, w: 10, h: 12, fillColor: "#2d1b0b", strokeColor: "none", strokeWidth: 0, opacity: 1, scaleX: 1, scaleY: 1, rotation: 0 },
-          { id: "er", type: "oval", x: 15, y: -20, w: 10, h: 12, fillColor: "#2d1b0b", strokeColor: "none", strokeWidth: 0, opacity: 1, scaleX: 1, scaleY: 1, rotation: 0 },
-          { id: "sm", type: "stroke", points: [[-10, -4], [0, 5], [10, -4]], strokeColor: "#5c3818", strokeWidth: 3, opacity: 1, x: 0, y: 0, scaleX: 1, scaleY: 1, rotation: 0 }
-        ]
-      }
+      sym_buddy: makeStaticSym("sym_buddy", "Vector Buddy", "single", [
+        // Torso (vector fill + vector stroke on top!)
+        { id: "bd_fill", type: "fill", contours: [[[-34, 18], [34, 18], [42, 86], [-42, 86]]], fillColor: "#f5b82e", opacity: 1, x: 0, y: 0, scaleX: 1, scaleY: 1, rotation: 0 },
+        { id: "bd_line", type: "stroke", points: [[-34, 18], [34, 18], [42, 86], [-42, 86], [-34, 18]], strokeColor: "#2d1b0b", strokeWidth: 3.5, opacity: 1, x: 0, y: 0, scaleX: 1, scaleY: 1, rotation: 0 },
+        // Head
+        { id: "hd", type: "oval", x: 0, y: -16, w: 82, h: 74, fillColor: "#ffe8c8", strokeColor: "#2d1b0b", strokeWidth: 3.5, opacity: 1, scaleX: 1, scaleY: 1, rotation: 0 },
+        { id: "el", type: "oval", x: -15, y: -20, w: 10, h: 12, fillColor: "#2d1b0b", strokeColor: "none", strokeWidth: 0, opacity: 1, scaleX: 1, scaleY: 1, rotation: 0 },
+        { id: "er", type: "oval", x: 15, y: -20, w: 10, h: 12, fillColor: "#2d1b0b", strokeColor: "none", strokeWidth: 0, opacity: 1, scaleX: 1, scaleY: 1, rotation: 0 },
+        { id: "sm", type: "stroke", points: [[-10, -4], [0, 5], [10, -4]], strokeColor: "#5c3818", strokeWidth: 3, opacity: 1, x: 0, y: 0, scaleX: 1, scaleY: 1, rotation: 0 }
+      ], 1)
     };
 
     var navItems = [

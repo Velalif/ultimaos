@@ -22,12 +22,33 @@
           });
         }
       }
-    } catch (e) {}
+    } catch (e) { }
     return [];
   }
 
   function saveLocalFolders() {
-    try { localStorage.setItem(FOLDERS_KEY, JSON.stringify(customLocalFolders)); } catch (e) {}
+    try { localStorage.setItem(FOLDERS_KEY, JSON.stringify(customLocalFolders)); } catch (e) { }
+  }
+
+  function insertFolderPath(list, pathStr) {
+    if (list.some(function (f) { return f.toLowerCase() === pathStr.toLowerCase(); })) return;
+    var slashIdx = pathStr.lastIndexOf("/");
+    if (slashIdx !== -1) {
+      var parentPath = pathStr.slice(0, slashIdx);
+      var parentIdx = list.findIndex(function (f) { return f.toLowerCase() === parentPath.toLowerCase(); });
+      if (parentIdx !== -1) {
+        var prefix = list[parentIdx].toLowerCase() + "/";
+        var insertAt = parentIdx + 1;
+        while (insertAt < list.length && list[insertAt].toLowerCase().indexOf(prefix) === 0) {
+          insertAt++;
+        }
+        list.splice(insertAt, 0, pathStr);
+        return;
+      }
+    }
+    var binIdx = list.indexOf("Recycle Bin");
+    if (binIdx !== -1) list.splice(binIdx, 0, pathStr);
+    else list.push(pathStr);
   }
 
   function getFolders() {
@@ -35,47 +56,273 @@
       return window.Ultima.Drive.getFolders();
     }
     var list = DEFAULT_FOLDERS.slice();
-    var binIdx = list.indexOf("Recycle Bin");
-    customLocalFolders.forEach(function (cf) {
-      if (list.some(function (f) { return f.toLowerCase() === cf.toLowerCase(); })) return;
-      if (binIdx !== -1) {
-        list.splice(binIdx, 0, cf);
-        binIdx++;
-      } else {
-        list.push(cf);
-      }
+    var sortedCustom = customLocalFolders.slice().sort(function (a, b) {
+      var da = a.split("/").length;
+      var db = b.split("/").length;
+      return da !== db ? da - db : a.localeCompare(b);
+    });
+    sortedCustom.forEach(function (cf) {
+      insertFolderPath(list, cf);
     });
     return list;
   }
 
-  function sanitizeFolderName(raw) {
+  function getChildFolders(parentPath) {
+    var all = getFolders();
+    var p = String(parentPath || "").trim().replace(/^\/+|\/+$/g, "");
+    if (!p) {
+      return all.filter(function (f) { return f.indexOf("/") === -1; });
+    }
+    var prefix = p.toLowerCase() + "/";
+    return all.filter(function (f) {
+      if (f.toLowerCase().indexOf(prefix) !== 0) return false;
+      var rest = f.slice(prefix.length);
+      return rest.length > 0 && rest.indexOf("/") === -1;
+    }).sort(function (a, b) { return a.localeCompare(b); });
+  }
+
+  function sanitizeFolderName(raw, parentPath) {
     var clean = String(raw || "").trim();
     if (!clean) return { error: "Please enter a folder name." };
     if (/[\\\/]/.test(clean) || clean === "." || clean === "..") {
       return { error: "Folder name cannot contain slashes or '..'." };
     }
-    if (clean.length > 48) return { error: "Folder name is too long (max 48 characters)." };
-    var existing = getFolders();
-    if (existing.some(function (f) { return f.toLowerCase() === clean.toLowerCase(); })) {
-      return { error: "A folder named '" + clean + "' already exists." };
+    if (clean.toLowerCase() === "recycle bin") {
+      return { error: "'Recycle Bin' is reserved." };
     }
-    return { name: clean };
+    if (clean.length > 48) return { error: "Folder name is too long (max 48 characters)." };
+    var pPath = String(parentPath || "").trim().replace(/^\/+|\/+$/g, "");
+    if (pPath && (pPath.toLowerCase() === "recycle bin" || pPath.toLowerCase().indexOf("recycle bin/") === 0)) {
+      return { error: "Cannot create folders inside Recycle Bin." };
+    }
+    var fullPath = pPath ? (pPath + "/" + clean) : clean;
+    var existing = getFolders();
+    if (existing.some(function (f) { return f.toLowerCase() === fullPath.toLowerCase(); })) {
+      return { error: "A folder named '" + fullPath + "' already exists." };
+    }
+    return { name: clean, parentPath: pPath, fullPath: fullPath };
   }
 
-  function createFolderAsync(rawName) {
-    var check = sanitizeFolderName(rawName);
+  function createFolderAsync(rawName, parentPath) {
+    var check = sanitizeFolderName(rawName, parentPath);
     if (check.error) return Promise.reject(new Error(check.error));
-    var cleanName = check.name;
     if (isDriveMode() && window.Ultima.Drive.createSubfolder) {
-      return window.Ultima.Drive.createSubfolder(cleanName).then(function (created) {
+      return window.Ultima.Drive.createSubfolder(check.name, check.parentPath).then(function (created) {
         emitChange();
         return created;
       });
     }
-    customLocalFolders.push(cleanName);
+    customLocalFolders.push(check.fullPath);
     saveLocalFolders();
     emitChange();
-    return Promise.resolve(cleanName);
+    return Promise.resolve(check.fullPath);
+  }
+
+  function moveFileAsync(id, destFolder) {
+    var item = files.find(function (f) { return f.id === id; });
+    if (!item) return Promise.reject(new Error("File not found."));
+    var validFolders = getFolders();
+    if (validFolders.indexOf(destFolder) === -1 || destFolder === "Recycle Bin") {
+      return Promise.reject(new Error("Invalid destination folder."));
+    }
+    if (item.folder === destFolder) return Promise.resolve(item);
+    if (!isDriveMode()) {
+      item.folder = destFolder;
+      delete item.originalFolder;
+      item.updatedAt = Date.now();
+      persistLocal();
+      return Promise.resolve(item);
+    }
+    if (!item.driveId) return Promise.reject(new Error("Missing Drive file ID."));
+    return window.Ultima.Drive.moveFile(item.driveId, item.folder, destFolder, {
+      ultimaType: item.type || "text",
+      originalFolder: ""
+    }).then(function () {
+      item.folder = destFolder;
+      delete item.originalFolder;
+      item.updatedAt = Date.now();
+      emitChange();
+      return item;
+    });
+  }
+
+  function renameFileAsync(id, newName) {
+    var item = files.find(function (f) { return f.id === id; });
+    if (!item) return Promise.reject(new Error("File not found."));
+    if (item.folder === "Recycle Bin") {
+      return Promise.reject(new Error("Restore this file from Recycle Bin before renaming it."));
+    }
+    var clean = String(newName || "").trim();
+    if (!clean) return Promise.reject(new Error("Please enter a file name."));
+    if (/[\\\/]/.test(clean)) return Promise.reject(new Error("File name cannot contain slashes."));
+    if (clean.length > 120) return Promise.reject(new Error("File name is too long (max 120 characters)."));
+    if (item.name === clean) return Promise.resolve(item);
+    var dup = files.some(function (f) {
+      return f.id !== id && f.folder === item.folder && String(f.name || "").toLowerCase() === clean.toLowerCase();
+    });
+    if (dup) return Promise.reject(new Error("A file named '" + clean + "' already exists in " + item.folder + "/."));
+    if (!isDriveMode()) {
+      item.name = clean;
+      item.updatedAt = Date.now();
+      persistLocal();
+      return Promise.resolve(item);
+    }
+    if (!item.driveId) return Promise.reject(new Error("Missing Drive file ID."));
+    return window.Ultima.Drive.renameFile(item.driveId, clean).then(function (saved) {
+      item.name = (saved && saved.name) || clean;
+      item.updatedAt = saved && saved.modifiedTime ? Date.parse(saved.modifiedTime) : Date.now();
+      emitChange();
+      return item;
+    });
+  }
+
+  function isDefaultFolder(pathStr) {
+    var low = String(pathStr || "").trim().toLowerCase();
+    return DEFAULT_FOLDERS.some(function (f) { return f.toLowerCase() === low; });
+  }
+
+  function remapFilesSubtree(oldPath, newPath) {
+    var prefix = oldPath + "/";
+    files.forEach(function (f) {
+      if (f.folder === oldPath) {
+        f.folder = newPath;
+        f.updatedAt = Date.now();
+      } else if (f.folder && f.folder.indexOf(prefix) === 0) {
+        f.folder = newPath + f.folder.slice(oldPath.length);
+        f.updatedAt = Date.now();
+      }
+    });
+  }
+
+  function remapLocalFoldersSubtree(oldPath, newPath) {
+    var prefix = oldPath + "/";
+    customLocalFolders = customLocalFolders.map(function (cf) {
+      if (cf === oldPath) return newPath;
+      if (cf.indexOf(prefix) === 0) return newPath + cf.slice(oldPath.length);
+      return cf;
+    });
+  }
+
+  function renameFolderAsync(folderPath, newLeafName) {
+    var pathStr = String(folderPath || "").trim().replace(/^\/+|\/+$/g, "");
+    if (!pathStr || getFolders().indexOf(pathStr) === -1) {
+      return Promise.reject(new Error("Folder not found."));
+    }
+    if (isDefaultFolder(pathStr)) {
+      return Promise.reject(new Error("Default system folders cannot be renamed."));
+    }
+    var slashIdx = pathStr.lastIndexOf("/");
+    var parentPath = slashIdx !== -1 ? pathStr.slice(0, slashIdx) : "";
+    var oldLeaf = slashIdx !== -1 ? pathStr.slice(slashIdx + 1) : pathStr;
+    var trimmed = String(newLeafName || "").trim();
+    if (trimmed === oldLeaf) return Promise.resolve(pathStr);
+    var check = sanitizeFolderName(trimmed, parentPath);
+    if (check.error) return Promise.reject(new Error(check.error));
+    if (!isDriveMode()) {
+      remapLocalFoldersSubtree(pathStr, check.fullPath);
+      remapFilesSubtree(pathStr, check.fullPath);
+      saveLocalFolders();
+      persistLocal();
+      return Promise.resolve(check.fullPath);
+    }
+    return window.Ultima.Drive.renameFolder(pathStr, check.name).then(function (newPath) {
+      remapFilesSubtree(pathStr, newPath);
+      emitChange();
+      return newPath;
+    });
+  }
+
+  function moveFolderAsync(folderPath, destParentPath) {
+    var pathStr = String(folderPath || "").trim().replace(/^\/+|\/+$/g, "");
+    if (!pathStr || getFolders().indexOf(pathStr) === -1) {
+      return Promise.reject(new Error("Folder not found."));
+    }
+    if (isDefaultFolder(pathStr)) {
+      return Promise.reject(new Error("Default system folders cannot be moved."));
+    }
+    var dest = String(destParentPath || "").trim().replace(/^\/+|\/+$/g, "");
+    if (dest && (dest.toLowerCase() === "recycle bin" || dest.toLowerCase().indexOf("recycle bin/") === 0)) {
+      return Promise.reject(new Error("Use Move to Bin to remove folders."));
+    }
+    if (dest === pathStr || (dest && dest.indexOf(pathStr + "/") === 0)) {
+      return Promise.reject(new Error("Cannot move a folder into itself!"));
+    }
+    if (dest && getFolders().indexOf(dest) === -1) {
+      return Promise.reject(new Error("Destination folder not found."));
+    }
+    var slashIdx = pathStr.lastIndexOf("/");
+    var leaf = slashIdx !== -1 ? pathStr.slice(slashIdx + 1) : pathStr;
+    var newPath = dest ? (dest + "/" + leaf) : leaf;
+    if (newPath === pathStr) return Promise.resolve(pathStr);
+    if (getFolders().some(function (f) { return f.toLowerCase() === newPath.toLowerCase(); })) {
+      return Promise.reject(new Error("A folder named '" + newPath + "' already exists."));
+    }
+    if (!isDriveMode()) {
+      remapLocalFoldersSubtree(pathStr, newPath);
+      remapFilesSubtree(pathStr, newPath);
+      saveLocalFolders();
+      persistLocal();
+      return Promise.resolve(newPath);
+    }
+    return window.Ultima.Drive.moveFolder(pathStr, dest).then(function (movedPath) {
+      remapFilesSubtree(pathStr, movedPath);
+      emitChange();
+      return movedPath;
+    });
+  }
+
+  function deleteFolderAsync(folderPath) {
+    var pathStr = String(folderPath || "").trim().replace(/^\/+|\/+$/g, "");
+    if (!pathStr || getFolders().indexOf(pathStr) === -1) {
+      return Promise.reject(new Error("Folder not found."));
+    }
+    if (isDefaultFolder(pathStr)) {
+      return Promise.reject(new Error("Default system folders cannot be deleted."));
+    }
+    var prefix = pathStr + "/";
+    var affected = files.filter(function (f) {
+      return f.folder === pathStr || (f.folder && f.folder.indexOf(prefix) === 0);
+    });
+    var topSeg = pathStr.split("/")[0];
+    var restoreFallback = (topSeg !== pathStr && DEFAULT_FOLDERS.indexOf(topSeg) !== -1 && topSeg !== "Recycle Bin")
+      ? topSeg
+      : "Documents";
+
+    if (!isDriveMode()) {
+      affected.forEach(function (f) {
+        f.originalFolder = restoreFallback;
+        f.folder = "Recycle Bin";
+        f.updatedAt = Date.now();
+      });
+      customLocalFolders = customLocalFolders.filter(function (cf) {
+        return cf !== pathStr && cf.indexOf(prefix) !== 0;
+      });
+      saveLocalFolders();
+      persistLocal();
+      return Promise.resolve({ movedFiles: affected.length });
+    }
+
+    var chain = Promise.resolve();
+    affected.forEach(function (f) {
+      if (!f.driveId) return;
+      chain = chain.then(function () {
+        var origFolder = f.folder;
+        return window.Ultima.Drive.moveFile(f.driveId, origFolder, "Recycle Bin", {
+          ultimaType: f.type || "text",
+          originalFolder: restoreFallback
+        }).then(function () {
+          f.originalFolder = restoreFallback;
+          f.folder = "Recycle Bin";
+          f.updatedAt = Date.now();
+        });
+      });
+    });
+    return chain.then(function () {
+      return window.Ultima.Drive.trashFolder(pathStr);
+    }).then(function () {
+      emitChange();
+      return { movedFiles: affected.length };
+    });
   }
 
   function uid() {
@@ -191,7 +438,7 @@
 
   var WELCOME_TEXT =
     "Welcome to UltimaOS!\n" +
-    "This was coded with AI, but there's no AI in the site itself.\n\n" +
+    "This was coded with AI, but there's no AI in the site itself. If I can get the courage, I'll probably upload the source code to GitHub so anybody can download and customize it.\n\n" +
     "This is a goofball project I'm asking Google Antigravity to help me code. It's intended to allow me to have \"my workspace\" be the same between different devices.\n\n" +
     "You can see some default items that Antigravity generated, but how my files are saved is like... if you click Start>Settings & Boot Lab, then click the Google Drive tab, I have an OAuth thing. This lets me save files to my Google Drive, but. I don't really have any immediate plans to make the OAuth thing public, so. If you understand how OAuth works, feel free to use that feature, otherwise just treat this as a goofy lil fake OS you can poke at. It should save stuff in your browser cache or something I think? But if you switch to a different device, the files you made on a previous device won't show up, just the default ones.\n\n" +
     "Uhhhh anyway, there's a Desktop/Mobile toggle so you can see what it looks like on other devices.\n";
@@ -398,7 +645,7 @@
         var parsed = JSON.parse(raw);
         if (Array.isArray(parsed)) return parsed;
       }
-    } catch (e) {}
+    } catch (e) { }
     return null;
   }
 
@@ -434,7 +681,7 @@
       }
     });
     if (added > 0) {
-      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(files)); } catch (e) {}
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(files)); } catch (e) { }
     }
     return added;
   }
@@ -451,7 +698,7 @@
     files = buildSeedFiles();
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(files));
-    } catch (e) {}
+    } catch (e) { }
   }
 
   function writeLocal(folder, name, type, content, existingId) {
@@ -522,7 +769,12 @@
 
   function syncFromDrive() {
     if (!isDriveMode()) return Promise.resolve(files);
-    return window.Ultima.Drive.listAllFiles().then(function (remoteFiles) {
+    var refreshP = window.Ultima.Drive.refreshFolders
+      ? window.Ultima.Drive.refreshFolders().catch(function () { return null; })
+      : Promise.resolve();
+    return refreshP.then(function () {
+      return window.Ultima.Drive.listAllFiles();
+    }).then(function (remoteFiles) {
       if (remoteFiles.length === 0) {
         // First time connecting: seed a real Welcome note inside UltimaOS/Documents/
         return window.Ultima.Drive.uploadFile(
@@ -580,8 +832,8 @@
     var existing = existingId
       ? files.find(function (f) { return f.id === existingId; })
       : files.find(function (f) {
-          return f.folder === targetFolder && f.name.toLowerCase() === cleanName.toLowerCase();
-        });
+        return f.folder === targetFolder && f.name.toLowerCase() === cleanName.toLowerCase();
+      });
     var existingDriveId = existing && existing.driveId ? existing.driveId : null;
 
     return window.Ultima.Drive.uploadFile(targetFolder, cleanName, type || "text", content, existingDriveId)
@@ -655,7 +907,9 @@
     if (!isDriveMode()) {
       return Promise.reject(new Error("Connect Google Drive first."));
     }
-    var localFolders = loadLocalFolders();
+    var localFolders = loadLocalFolders().slice().sort(function (a, b) {
+      return a.split("/").length - b.split("/").length;
+    });
     var localList = readLocalRaw() || [];
     var uploaded = 0;
     var skipped = 0;
@@ -663,7 +917,10 @@
     localFolders.forEach(function (cf) {
       chain = chain.then(function () {
         if (window.Ultima.Drive.createSubfolder) {
-          return window.Ultima.Drive.createSubfolder(cf).catch(function () {});
+          var slashIdx = cf.lastIndexOf("/");
+          var pPath = slashIdx !== -1 ? cf.slice(0, slashIdx) : "";
+          var leaf = slashIdx !== -1 ? cf.slice(slashIdx + 1) : cf;
+          return window.Ultima.Drive.createSubfolder(leaf, pPath).catch(function () { });
         }
       });
     });
@@ -724,7 +981,14 @@
   window.Ultima.FS = {
     FOLDERS: DEFAULT_FOLDERS,
     getFolders: getFolders,
+    getChildFolders: getChildFolders,
+    isDefaultFolder: isDefaultFolder,
     createFolderAsync: createFolderAsync,
+    renameFolderAsync: renameFolderAsync,
+    moveFolderAsync: moveFolderAsync,
+    deleteFolderAsync: deleteFolderAsync,
+    moveFileAsync: moveFileAsync,
+    renameFileAsync: renameFileAsync,
     getBackendMode: function () { return isDriveMode() ? "drive" : "local"; },
     list: function (folder) {
       return files

@@ -341,13 +341,21 @@
   function renderExplorer(container, args) {
     var currentFolder = (args && args.folder) || "Documents";
     var selectedId = null;
+    var selectedSubfolder = null;
+    var moveBarOpen = false;
     var thumbRequested = {};
     var lastTileTapId = null;
     var lastTileTapTime = 0;
 
     var sidebar = el("div", { class: "explorer-sidebar" });
+    var pathBar = el("div", { class: "explorer-pathbar" });
+    var moveBar = el("div", { class: "explorer-move-bar hidden" });
+    ["click", "mousedown", "pointerdown"].forEach(function (ev) {
+      moveBar.addEventListener(ev, function (e) { e.stopPropagation(); });
+      pathBar.addEventListener(ev, function (e) { e.stopPropagation(); });
+    });
     var grid = el("div", { class: "explorer-grid" });
-    var main = el("div", { class: "explorer-main" }, grid);
+    var main = el("div", { class: "explorer-main" }, [pathBar, moveBar, grid]);
     var statusLeft = el("span");
     var statusRight = el("span");
 
@@ -413,6 +421,28 @@
       type: "button",
       html: "&#128465; Delete",
       onClick: function () {
+        if (selectedSubfolder && !selectedId) {
+          var subPath = selectedSubfolder;
+          var leaf = subPath.slice(subPath.lastIndexOf("/") + 1);
+          window.Ultima.FS.deleteFolderAsync(subPath)
+            .then(function (res) {
+              window.Ultima.Sound.close();
+              var n = (res && res.movedFiles) || 0;
+              window.Ultima.OS.toast(
+                n > 0
+                  ? "Removed folder '" + leaf + "' & moved " + n + " file(s) safely to Recycle Bin."
+                  : "Removed folder '" + leaf + "'."
+              );
+              selectedSubfolder = null;
+              moveBarOpen = false;
+              refresh();
+            })
+            .catch(function (err) {
+              window.Ultima.Sound.error();
+              window.Ultima.OS.toast(err.message);
+            });
+          return;
+        }
         if (!selectedId) return;
         var f = window.Ultima.FS.read(selectedId);
         if (!f) return;
@@ -438,8 +468,79 @@
       type: "button",
       html: "Open &#9654;",
       onClick: function () {
+        if (selectedSubfolder) {
+          currentFolder = selectedSubfolder;
+          selectedSubfolder = null;
+          selectedId = null;
+          moveBarOpen = false;
+          refresh();
+          return;
+        }
         if (!selectedId) return;
         openFileInApp(window.Ultima.FS.read(selectedId));
+      }
+    });
+
+    var btnMove = el("button", {
+      class: "ui-btn hidden",
+      type: "button",
+      html: "&#128193; Move",
+      title: "Move selected item into any folder or subfolder",
+      onClick: function () {
+        if (!selectedId && !selectedSubfolder) return;
+        moveBarOpen = !moveBarOpen;
+        refresh();
+      }
+    });
+
+    var btnRename = el("button", {
+      class: "ui-btn hidden",
+      type: "button",
+      html: "&#9998; Rename",
+      title: "Rename selected file or folder",
+      onClick: function () {
+        if (selectedSubfolder && !selectedId) {
+          var subPath = selectedSubfolder;
+          var oldLeaf = subPath.slice(subPath.lastIndexOf("/") + 1);
+          window.Ultima.UI.prompt("Rename folder:", oldLeaf, {
+            title: "Rename Folder",
+            okLabel: "Rename"
+          }).then(function (nextFolderName) {
+            if (nextFolderName == null || nextFolderName.trim() === "" || nextFolderName.trim() === oldLeaf) return;
+            window.Ultima.FS.renameFolderAsync(subPath, nextFolderName)
+              .then(function (renamedPath) {
+                selectedSubfolder = renamedPath;
+                window.Ultima.Sound.save();
+                window.Ultima.OS.toast("Renamed folder to UltimaOS/" + renamedPath + "/!");
+                refresh();
+              })
+              .catch(function (err) {
+                window.Ultima.Sound.error();
+                window.Ultima.OS.toast(err.message);
+              });
+          });
+          return;
+        }
+        if (!selectedId) return;
+        var f = window.Ultima.FS.read(selectedId);
+        if (!f) return;
+        var targetFileId = selectedId;
+        window.Ultima.UI.prompt("Rename file:", f.name, {
+          title: "Rename File",
+          okLabel: "Rename"
+        }).then(function (nextName) {
+          if (nextName == null || nextName.trim() === "" || nextName.trim() === f.name) return;
+          window.Ultima.FS.renameFileAsync(targetFileId, nextName)
+            .then(function (saved) {
+              window.Ultima.Sound.save();
+              window.Ultima.OS.toast("Renamed to " + saved.name + "!");
+              refresh();
+            })
+            .catch(function (err) {
+              window.Ultima.Sound.error();
+              window.Ultima.OS.toast(err.message);
+            });
+        });
       }
     });
 
@@ -509,24 +610,36 @@
       class: "ui-btn",
       type: "button",
       html: "&#128193;+ New Folder",
+      title: "Create a subfolder inside the current folder",
       onClick: function () {
-        var name = window.prompt("New folder name (inside UltimaOS/):");
-        if (!name) return;
-        window.Ultima.FS.createFolderAsync(name)
-          .then(function (created) {
-            currentFolder = created;
-            selectedId = null;
-            refresh();
-            window.Ultima.Sound.save();
-            window.Ultima.OS.toast(
-              "Created folder '" + created + "' in UltimaOS/" +
-              (window.Ultima.FS.getBackendMode() === "drive" ? " (Drive)!" : "!")
-            );
-          })
-          .catch(function (err) {
-            window.Ultima.Sound.error();
-            window.Ultima.OS.toast(err.message);
-          });
+        var parent = currentFolder === "Recycle Bin" ? "" : currentFolder;
+        var promptTxt = parent
+          ? "New subfolder name (inside UltimaOS/" + parent + "/):"
+          : "New top-level folder name (inside UltimaOS/):";
+        window.Ultima.UI.prompt(promptTxt, "", {
+          title: "New Folder",
+          okLabel: "Create",
+          placeholder: "Folder name..."
+        }).then(function (name) {
+          if (!name || !name.trim()) return;
+          window.Ultima.FS.createFolderAsync(name, parent)
+            .then(function (created) {
+              currentFolder = created;
+              selectedId = null;
+              selectedSubfolder = null;
+              moveBarOpen = false;
+              refresh();
+              window.Ultima.Sound.save();
+              window.Ultima.OS.toast(
+                "Created folder '" + created + "' in UltimaOS/" +
+                (window.Ultima.FS.getBackendMode() === "drive" ? " (Drive)!" : "!")
+              );
+            })
+            .catch(function (err) {
+              window.Ultima.Sound.error();
+              window.Ultima.OS.toast(err.message);
+            });
+        });
       }
     });
 
@@ -548,6 +661,8 @@
       }),
       fileInput,
       btnExport,
+      btnRename,
+      btnMove,
       btnSync,
       btnOpen,
       btnRestore,
@@ -557,10 +672,14 @@
 
     function updateActionButtons() {
       var hasSel = !!selectedId && !!window.Ultima.FS.read(selectedId);
-      btnOpen.classList.toggle("hidden", !hasSel || currentFolder === "Recycle Bin");
+      var hasSub = !!selectedSubfolder;
+      var canEditSub = hasSub && !(window.Ultima.FS.isDefaultFolder && window.Ultima.FS.isDefaultFolder(selectedSubfolder));
+      btnOpen.classList.toggle("hidden", (!hasSel && !hasSub) || currentFolder === "Recycle Bin");
       btnExport.classList.toggle("hidden", !hasSel);
+      btnRename.classList.toggle("hidden", (!hasSel && !canEditSub) || currentFolder === "Recycle Bin");
+      btnMove.classList.toggle("hidden", (!hasSel && !canEditSub) || currentFolder === "Recycle Bin");
       btnRestore.classList.toggle("hidden", !hasSel || currentFolder !== "Recycle Bin");
-      btnDelete.classList.toggle("hidden", !hasSel);
+      btnDelete.classList.toggle("hidden", !hasSel && !canEditSub);
       btnDelete.innerHTML = currentFolder === "Recycle Bin" ? "&#10060; Delete" : "&#128465; Move to Bin";
       var trashItems = window.Ultima.FS.list("Recycle Bin");
       btnEmpty.classList.toggle("hidden", currentFolder !== "Recycle Bin" || trashItems.length === 0);
@@ -572,27 +691,178 @@
     }
 
     function refresh() {
-      sidebar.innerHTML = "";
       var folderList = window.Ultima.FS.getFolders ? window.Ultima.FS.getFolders() : window.Ultima.FS.FOLDERS;
+      if (folderList.indexOf(currentFolder) === -1) currentFolder = "Documents";
+
+      // Sidebar tree (nested subfolders indented under parent)
+      sidebar.innerHTML = "";
       folderList.forEach(function (fname) {
+        var depth = fname.split("/").length - 1;
+        var leaf = depth > 0 ? fname.slice(fname.lastIndexOf("/") + 1) : fname;
         var count = window.Ultima.FS.list(fname).length;
+        var glyph = depth > 0 ? "&#8627; &#128193;" : folderGlyph(fname);
         var b = el("button", {
           type: "button",
-          class: "explorer-folder-btn" + (fname === currentFolder ? " active" : ""),
-          html: "<span>" + folderGlyph(fname) + "</span> <span>" + fname + (count ? " (" + count + ")" : "") + "</span>",
+          class: "explorer-folder-btn" + (fname === currentFolder ? " active" : "") + (depth > 0 ? " is-sub" : ""),
+          style: depth > 0 ? "padding-left:" + (8 + depth * 12) + "px;" : "",
+          title: "UltimaOS/" + fname + "/",
+          html: "<span>" + glyph + "</span> <span>" + leaf + (count ? " (" + count + ")" : "") + "</span>",
           onClick: function () {
             window.Ultima.Sound.click();
             currentFolder = fname;
             selectedId = null;
+            selectedSubfolder = null;
+            moveBarOpen = false;
             refresh();
           }
         });
         sidebar.appendChild(b);
       });
+      sidebar.appendChild(el("button", {
+        type: "button",
+        class: "explorer-folder-btn explorer-root-add",
+        html: "<span>&#10133;</span> <span>New Root Folder</span>",
+        onClick: function () {
+          window.Ultima.UI.prompt("New top-level folder name (inside UltimaOS/):", "", {
+            title: "New Root Folder",
+            okLabel: "Create",
+            placeholder: "Folder name..."
+          }).then(function (name) {
+            if (!name || !name.trim()) return;
+            window.Ultima.FS.createFolderAsync(name, "")
+              .then(function (created) {
+                currentFolder = created;
+                selectedId = null;
+                selectedSubfolder = null;
+                refresh();
+                window.Ultima.Sound.save();
+                window.Ultima.OS.toast("Created folder '" + created + "' in UltimaOS/!");
+              })
+              .catch(function (err) { window.Ultima.OS.toast(err.message); });
+          });
+        }
+      }));
 
+      // Path breadcrumb bar
+      pathBar.innerHTML = "";
+      var segs = currentFolder.split("/");
+      var upBtn = el("button", {
+        type: "button",
+        class: "ui-btn",
+        style: "padding:2px 6px;font-size:11px;",
+        disabled: segs.length <= 1 ? "disabled" : null,
+        html: "&#8593; Up",
+        onClick: function (e) {
+          e.stopPropagation();
+          if (segs.length <= 1) return;
+          currentFolder = segs.slice(0, -1).join("/");
+          selectedId = null;
+          selectedSubfolder = null;
+          moveBarOpen = false;
+          refresh();
+        }
+      });
+      pathBar.appendChild(upBtn);
+      pathBar.appendChild(el("span", { class: "explorer-crumb-root", text: "UltimaOS" }));
+      segs.forEach(function (seg, idx) {
+        var targetPath = segs.slice(0, idx + 1).join("/");
+        pathBar.appendChild(el("span", { class: "explorer-crumb-sep", text: "/" }));
+        pathBar.appendChild(el("button", {
+          type: "button",
+          class: "explorer-crumb" + (idx === segs.length - 1 ? " is-cur" : ""),
+          text: seg,
+          onClick: function (e) {
+            e.stopPropagation();
+            if (targetPath === currentFolder) return;
+            currentFolder = targetPath;
+            selectedId = null;
+            selectedSubfolder = null;
+            moveBarOpen = false;
+            refresh();
+          }
+        }));
+      });
+
+      // Inline Move File / Folder bar
+      moveBar.innerHTML = "";
+      if (moveBarOpen && currentFolder !== "Recycle Bin" && selectedSubfolder && !selectedId) {
+        var subToMove = selectedSubfolder;
+        var subPrefix = subToMove + "/";
+        var subLeafMove = subToMove.slice(subToMove.lastIndexOf("/") + 1);
+        var fDestSelect = el("select", { class: "ui-select", style: "max-width:220px;" });
+        fDestSelect.appendChild(el("option", { value: "", text: "UltimaOS/ (Root)" }));
+        folderList.filter(function (fn) {
+          return fn !== "Recycle Bin" && fn !== subToMove && fn.indexOf(subPrefix) !== 0;
+        }).forEach(function (fn) {
+          fDestSelect.appendChild(el("option", { value: fn, text: "UltimaOS/" + fn + "/", selected: fn === currentFolder ? "selected" : null }));
+        });
+        moveBar.appendChild(el("span", { text: "Move folder '" + subLeafMove + "' to:" }));
+        moveBar.appendChild(fDestSelect);
+        moveBar.appendChild(el("button", {
+          type: "button", class: "ui-btn ui-btn-primary", text: "Move Here",
+          onClick: function (e) {
+            e.stopPropagation();
+            var dest = fDestSelect.value;
+            window.Ultima.FS.moveFolderAsync(subToMove, dest)
+              .then(function (movedPath) {
+                moveBarOpen = false;
+                selectedSubfolder = null;
+                window.Ultima.Sound.save();
+                window.Ultima.OS.toast("Moved folder to UltimaOS/" + movedPath + "/!");
+                refresh();
+              })
+              .catch(function (err) {
+                window.Ultima.Sound.error();
+                window.Ultima.OS.toast(err.message);
+              });
+          }
+        }));
+        moveBar.appendChild(el("button", {
+          type: "button", class: "ui-btn", text: "Cancel",
+          onClick: function (e) { e.stopPropagation(); moveBarOpen = false; refresh(); }
+        }));
+        moveBar.classList.remove("hidden");
+      } else if (moveBarOpen && selectedId && currentFolder !== "Recycle Bin") {
+        var fSel = window.Ultima.FS.read(selectedId);
+        if (fSel) {
+          var destSelect = el("select", { class: "ui-select", style: "max-width:220px;" });
+          folderList.filter(function (fn) { return fn !== "Recycle Bin"; }).forEach(function (fn) {
+            destSelect.appendChild(el("option", { value: fn, text: "UltimaOS/" + fn + "/", selected: fn === currentFolder ? "selected" : null }));
+          });
+          moveBar.appendChild(el("span", { text: "Move '" + fSel.name + "' to:" }));
+          moveBar.appendChild(destSelect);
+          moveBar.appendChild(el("button", {
+            type: "button", class: "ui-btn ui-btn-primary", text: "Move Here",
+            onClick: function (e) {
+              e.stopPropagation();
+              var dest = destSelect.value;
+              window.Ultima.FS.moveFileAsync(selectedId, dest)
+                .then(function () {
+                  moveBarOpen = false;
+                  selectedId = null;
+                  window.Ultima.Sound.save();
+                  window.Ultima.OS.toast("Moved '" + fSel.name + "' to UltimaOS/" + dest + "/!");
+                  refresh();
+                })
+                .catch(function (err) { window.Ultima.OS.toast(err.message); });
+            }
+          }));
+          moveBar.appendChild(el("button", {
+            type: "button", class: "ui-btn", text: "Cancel",
+            onClick: function (e) { e.stopPropagation(); moveBarOpen = false; refresh(); }
+          }));
+          moveBar.classList.remove("hidden");
+        } else {
+          moveBar.classList.add("hidden");
+        }
+      } else {
+        moveBar.classList.add("hidden");
+      }
+
+      var childFolders = window.Ultima.FS.getChildFolders ? window.Ultima.FS.getChildFolders(currentFolder) : [];
       var items = window.Ultima.FS.list(currentFolder);
       grid.innerHTML = "";
-      if (items.length === 0) {
+      if (childFolders.length === 0 && items.length === 0) {
         grid.style.display = "block";
         grid.appendChild(
           el("div", {
@@ -600,37 +870,54 @@
             html:
               currentFolder === "Recycle Bin"
                 ? "Recycle Bin is empty. Deleted files rest safely here before removal!"
-                : "No files in <b>UltimaOS/" + currentFolder + "/</b> yet.<br/>Drag &amp; drop files here from your computer or create a New Note!"
+                : "No files in <b>UltimaOS/" + currentFolder + "/</b> yet.<br/>Click <b>New Folder</b> to create a subfolder, or drag &amp; drop files here!"
           })
         );
       } else {
         grid.style.display = "grid";
+
+        // Render child subfolder tiles first
+        childFolders.forEach(function (subPath) {
+          var subLeaf = subPath.slice(subPath.lastIndexOf("/") + 1);
+          var subCount = window.Ultima.FS.list(subPath).length;
+          var fTile = el("div", {
+            class: "file-tile is-folder" + (selectedSubfolder === subPath ? " selected" : ""),
+            title: "Double-click to open UltimaOS/" + subPath + "/",
+            onClick: function (e) {
+              e.stopPropagation();
+              var now = Date.now();
+              if (lastTileTapId === "dir:" + subPath && now - lastTileTapTime < 450) {
+                lastTileTapId = null;
+                lastTileTapTime = 0;
+                currentFolder = subPath;
+                selectedSubfolder = null;
+                selectedId = null;
+                moveBarOpen = false;
+                refresh();
+                return;
+              }
+              lastTileTapId = "dir:" + subPath;
+              lastTileTapTime = now;
+              window.Ultima.Sound.click();
+              selectedSubfolder = subPath;
+              selectedId = null;
+              moveBarOpen = false;
+              refresh();
+            }
+          }, [
+            el("div", { class: "file-tile-thumb", html: "&#128193;" }),
+            el("div", { class: "file-tile-name", text: subLeaf + (subCount ? " (" + subCount + ")" : "") })
+          ]);
+          grid.appendChild(fTile);
+        });
+
         items.forEach(function (item) {
           var thumb = el("div", { class: "file-tile-thumb" });
-          var isSp = /\.sunpaint$/i.test(item.name || "");
-          var isVid = item.type === "video" || /\.(webm|mp4|mov|ogv|m4v)$/i.test(item.name || "");
-          var cacheKey = item.id + ":" + (item.updatedAt || "");
-          var cachedThumb = explorerThumbCache[cacheKey];
-
-          if (item.type === "image" && item.content) {
-            thumb.appendChild(el("img", { src: item.content, alt: item.name }));
-          } else if ((isSp || isVid) && cachedThumb && cachedThumb !== "loading" && cachedThumb !== "fail") {
-            thumb.appendChild(el("img", { src: cachedThumb, alt: item.name }));
+          var thumbUrl = window.Ultima.Thumbs ? window.Ultima.Thumbs.getThumb(item, refresh) : null;
+          if (thumbUrl) {
+            thumb.appendChild(el("img", { src: thumbUrl, alt: item.name }));
           } else {
-            thumb.innerHTML = fileGlyph(item.type);
-            if (item.type === "image" && item.driveId && !item.contentLoaded && !thumbRequested[item.id]) {
-              thumbRequested[item.id] = true;
-              window.Ultima.FS.readAsync(item.id).catch(function () {});
-            } else if ((isSp || isVid) && !cachedThumb && !thumbRequested[cacheKey]) {
-              thumbRequested[cacheKey] = true;
-              explorerThumbCache[cacheKey] = "loading";
-              var loadPromise = item.content ? Promise.resolve(item) : window.Ultima.FS.readAsync(item.id);
-              loadPromise.then(function (full) {
-                if (!full || !full.content) { explorerThumbCache[cacheKey] = "fail"; return; }
-                if (isSp) generateSunPaintThumb(full, cacheKey, refresh);
-                else generateVideoThumb(full, cacheKey, refresh);
-              }).catch(function () { explorerThumbCache[cacheKey] = "fail"; });
-            }
+            thumb.innerHTML = window.Ultima.Thumbs ? window.Ultima.Thumbs.fileGlyph(item) : fileGlyph(item.type);
           }
           var tile = el("div", {
             class: "file-tile" + (item.id === selectedId ? " selected" : ""),
@@ -647,6 +934,7 @@
               lastTileTapTime = now;
               window.Ultima.Sound.click();
               selectedId = item.id;
+              selectedSubfolder = null;
               refresh();
             }
           }, [
@@ -657,7 +945,8 @@
         });
       }
 
-      statusLeft.textContent = "UltimaOS/" + currentFolder + "/ — " + items.length + " item(s)";
+      statusLeft.textContent = "UltimaOS/" + currentFolder + "/ — " +
+        (childFolders.length ? childFolders.length + " folder(s), " : "") + items.length + " file(s)";
       updateActionButtons();
     }
 
@@ -682,6 +971,8 @@
     });
     main.addEventListener("click", function () {
       selectedId = null;
+      selectedSubfolder = null;
+      moveBarOpen = false;
       refresh();
     });
 
@@ -758,26 +1049,30 @@
     }
 
     function doNew() {
-      if (dirty && !window.confirm("Start a new note? Unsaved changes in this note will be cleared.")) {
+      function proceedNew() {
+        activeId = null;
+        activeFolder = "Documents";
+        nameInput.value = "Untitled.txt";
+        textarea.value = "";
+        dirty = false;
+        pickerBar.classList.add("hidden");
+        updateLabels();
+        window.Ultima.Sound.click();
+      }
+      if (dirty) {
+        window.Ultima.UI.confirm("Start a new note? Unsaved changes in this note will be cleared.", {
+          title: "SunNotes",
+          okLabel: "Discard & New",
+          danger: true
+        }).then(function (ok) {
+          if (ok) proceedNew();
+        });
         return;
       }
-      activeId = null;
-      activeFolder = "Documents";
-      nameInput.value = "Untitled.txt";
-      textarea.value = "";
-      dirty = false;
-      pickerBar.classList.add("hidden");
-      updateLabels();
-      window.Ultima.Sound.click();
+      proceedNew();
     }
 
-    function doSave(forceSaveAs) {
-      var fname = nameInput.value.trim() || "Untitled.txt";
-      if (forceSaveAs) {
-        var entered = window.prompt("Save note as (inside UltimaOS/" + activeFolder + "/):", fname);
-        if (!entered) return;
-        fname = entered.trim();
-      }
+    function commitSave(fname, forceSaveAs) {
       if (!/\.\w+$/.test(fname)) fname += ".txt";
       nameInput.value = fname;
 
@@ -807,35 +1102,51 @@
         });
     }
 
+    function doSave(forceSaveAs) {
+      var fname = nameInput.value.trim() || "Untitled.txt";
+      if (forceSaveAs) {
+        window.Ultima.UI.saveFileDialog({
+          title: "Save Note As",
+          defaultFolder: activeFolder,
+          defaultName: fname,
+          extension: ".txt",
+          okLabel: "Save"
+        }).then(function (res) {
+          if (!res) return;
+          activeFolder = res.folder;
+          commitSave(res.name, true);
+        });
+        return;
+      }
+      commitSave(fname, false);
+    }
+
     function showOpenPicker() {
-      pickerBar.innerHTML = "";
-      var docs = window.Ultima.FS.list("Documents").filter(function (f) { return f.type === "text"; });
-      pickerBar.appendChild(el("span", { text: "Open:", style: "font-weight:700;font-size:11px;" }));
-      if (!docs.length) {
-        pickerBar.appendChild(el("span", { text: "No notes yet.", style: "font-size:11px;color:var(--text-muted);" }));
-      } else {
-        docs.forEach(function (d) {
-          pickerBar.appendChild(el("button", {
-            type: "button",
-            class: "ui-btn",
-            text: d.name,
-            onClick: function () {
-              if (dirty && !window.confirm("Discard unsaved changes and open " + d.name + "?")) return;
-              pickerBar.classList.add("hidden");
-              loadFile(d.id);
-              window.Ultima.Sound.click();
-            }
-          }));
+      function launchOpen() {
+        window.Ultima.UI.openFileDialog({
+          title: "Open Note",
+          startFolder: activeFolder,
+          filter: function (f) { return f.type === "text" || /\.(txt|md|json|js|html|css)$/i.test(f.name || ""); },
+          okLabel: "Open"
+        }).then(function (file) {
+          if (!file) return;
+          activeFolder = file.folder || activeFolder;
+          pickerBar.classList.add("hidden");
+          loadFile(file.id);
+          window.Ultima.Sound.click();
         });
       }
-      pickerBar.appendChild(el("button", {
-        type: "button",
-        class: "ui-btn",
-        style: "margin-left:auto;",
-        text: "Close",
-        onClick: function () { pickerBar.classList.add("hidden"); }
-      }));
-      pickerBar.classList.remove("hidden");
+      if (dirty) {
+        window.Ultima.UI.confirm("Discard unsaved changes and open another note?", {
+          title: "SunNotes",
+          okLabel: "Discard & Open",
+          danger: true
+        }).then(function (ok) {
+          if (ok) launchOpen();
+        });
+        return;
+      }
+      launchOpen();
     }
 
     // File Dropdown Menu
@@ -2611,6 +2922,30 @@
       importBar.appendChild(el("button", {
         type: "button",
         class: "ui-btn ui-btn-primary",
+        html: "&#128194; Open from UltimaOS...",
+        onClick: function () {
+          window.Ultima.UI.openFileDialog({
+            title: "Open .sunpaint or Image",
+            startFolder: "Projects",
+            filter: function (f) { return f.type === "image" || /\.sunpaint$/i.test(f.name || ""); },
+            okLabel: "Open"
+          }).then(function (full) {
+            if (!full || !full.content) return;
+            importBar.classList.add("hidden");
+            if (/\.sunpaint$/i.test(full.name || "")) {
+              activeProjectId = full.id;
+              lastProjectName = full.name;
+              loadSunPaintProject(full.content);
+            } else {
+              importImageOntoActiveLayer(full.content, full.name);
+            }
+          });
+        }
+      }));
+
+      importBar.appendChild(el("button", {
+        type: "button",
+        class: "ui-btn",
         html: "&#128193; From Computer (.sunpaint / PNG)",
         onClick: function () { pcImportInput.click(); }
       }));
@@ -2665,26 +3000,37 @@
       type: "button",
       class: "ui-btn",
       html: "&#128190; Save .sunpaint",
-      title: "Save editable project with all frames & 3 layers to Projects/",
+      title: "Save editable project with all frames & 3 layers to UltimaOS",
       onClick: function () {
         applyFloating();
-        var defName = "Art_" + (new Date().toTimeString().slice(0, 8).replace(/:/g, "")) + ".sunpaint";
-        var entered = window.prompt("Save layered project as (inside UltimaOS/Projects/):", defName);
-        if (!entered) return;
-        var fname = entered.trim();
-        if (!/\.sunpaint$/i.test(fname)) fname += ".sunpaint";
-        var existing = activeProjectId ? window.Ultima.FS.read(activeProjectId) : null;
-        var targetId = (existing && existing.name.toLowerCase() === fname.toLowerCase()) ? activeProjectId : null;
-        window.Ultima.FS.writeAsync("Projects", fname, "text", serializeSunPaintProject(), targetId)
-          .then(function (saved) {
-            activeProjectId = saved.id;
-            lastProjectName = saved.name;
-            isDirty = false;
-            try { localStorage.removeItem(AUTOSAVE_KEY); } catch (e) {}
-            window.Ultima.Sound.save();
-            window.Ultima.OS.toast("Saved layered project " + saved.name + " to Projects/!");
-          })
-          .catch(function (err) { window.Ultima.OS.toast(err.message); });
+        var defName = lastProjectName && /\.sunpaint$/i.test(lastProjectName)
+          ? lastProjectName
+          : ("Art_" + (new Date().toTimeString().slice(0, 8).replace(/:/g, "")) + ".sunpaint");
+        var existingInit = activeProjectId ? window.Ultima.FS.read(activeProjectId) : null;
+        var defFolder = (existingInit && existingInit.folder) || "Projects";
+        window.Ultima.UI.saveFileDialog({
+          title: "Save .sunpaint Project",
+          defaultFolder: defFolder,
+          defaultName: defName,
+          extension: ".sunpaint",
+          okLabel: "Save"
+        }).then(function (res) {
+          if (!res) return;
+          var fname = res.name;
+          if (!/\.sunpaint$/i.test(fname)) fname += ".sunpaint";
+          var existing = activeProjectId ? window.Ultima.FS.read(activeProjectId) : null;
+          var targetId = (existing && existing.folder === res.folder && existing.name.toLowerCase() === fname.toLowerCase()) ? activeProjectId : null;
+          window.Ultima.FS.writeAsync(res.folder, fname, "text", serializeSunPaintProject(), targetId)
+            .then(function (saved) {
+              activeProjectId = saved.id;
+              lastProjectName = saved.name;
+              isDirty = false;
+              try { localStorage.removeItem(AUTOSAVE_KEY); } catch (e) {}
+              window.Ultima.Sound.save();
+              window.Ultima.OS.toast("Saved layered project " + saved.name + " to " + (saved.folder || res.folder) + "/!");
+            })
+            .catch(function (err) { window.Ultima.OS.toast(err.message); });
+        });
       }
     });
 
@@ -3423,6 +3769,8 @@
      ===================================================================== */
   function renderPhotos(container, args) {
     var activeId = (args && args.fileId) || null;
+    var initFile = activeId ? window.Ultima.FS.read(activeId) : null;
+    var activeFolder = (initFile && initFile.folder) || (args && args.folder) || "Pictures";
     var zoom = 1;
 
     var imgEl = el("img", { alt: "Preview" });
@@ -3432,7 +3780,7 @@
     var titleLabel = el("span", { style: "font-weight:700;font-size:12px;" });
 
     function getImages() {
-      return window.Ultima.FS.list("Pictures").filter(function (f) { return f.type === "image"; });
+      return window.Ultima.FS.list(activeFolder).filter(function (f) { return f.type === "image"; });
     }
 
     function step(delta) {
@@ -3448,6 +3796,26 @@
     }
 
     var toolbar = el("div", { class: "app-toolbar" }, [
+      el("button", {
+        type: "button",
+        class: "ui-btn",
+        html: "&#128194; Open...",
+        onClick: function () {
+          window.Ultima.UI.openFileDialog({
+            title: "Open Image",
+            startFolder: activeFolder,
+            filter: function (f) { return f.type === "image"; },
+            okLabel: "View"
+          }).then(function (file) {
+            if (!file) return;
+            activeFolder = file.folder || "Pictures";
+            activeId = file.id;
+            zoom = 1;
+            refresh();
+            window.Ultima.Sound.click();
+          });
+        }
+      }),
       el("button", { type: "button", class: "ui-btn", html: "&larr; Prev", onClick: function () { step(-1); } }),
       el("button", { type: "button", class: "ui-btn", html: "Next &rarr;", onClick: function () { step(1); } }),
       el("button", { type: "button", class: "ui-btn", text: "Zoom -", onClick: function () { zoom = Math.max(0.5, zoom - 0.25); imgEl.style.transform = "scale(" + zoom + ")"; } }),
@@ -3475,12 +3843,12 @@
       if (!list.length) {
         imgEl.style.display = "none";
         loaderEl.classList.add("hidden");
-        titleLabel.textContent = "No images in Pictures/";
+        titleLabel.textContent = "No images in " + activeFolder + "/";
         return;
       }
       var current = list.find(function (f) { return f.id === activeId; }) || list[0];
       activeId = current.id;
-      titleLabel.textContent = current.name;
+      titleLabel.textContent = current.name + "  (" + activeFolder + "/)";
 
       if (current.content) {
         loaderEl.classList.add("hidden");
@@ -3793,17 +4161,20 @@
             text: "+ PL",
             title: "Add to playlist",
             onClick: function () {
-              var names = playlists.map(function (p, i) { return (i + 1) + ". " + p.name; }).join("\n");
-              var pick = window.prompt("Add '" + t.name + "' to which playlist?\n" + names, "1");
-              var idx = parseInt(pick, 10) - 1;
-              if (isNaN(idx) || !playlists[idx]) return;
-              if (playlists[idx].trackNames.indexOf(t.name) === -1) {
-                playlists[idx].trackNames.push(t.name);
-                savePlaylists();
-                renderPlaylistBar();
-                window.Ultima.Sound.save();
-                window.Ultima.OS.toast("Added to " + playlists[idx].name + "!");
-              }
+              window.Ultima.UI.choose(
+                "Add '" + t.name + "' to which playlist?",
+                playlists.map(function (p) { return p.name + " (" + p.trackNames.length + ")"; }),
+                { title: "Add to Playlist" }
+              ).then(function (idx) {
+                if (idx == null || !playlists[idx]) return;
+                if (playlists[idx].trackNames.indexOf(t.name) === -1) {
+                  playlists[idx].trackNames.push(t.name);
+                  savePlaylists();
+                  renderPlaylistBar();
+                  window.Ultima.Sound.save();
+                  window.Ultima.OS.toast("Added to " + playlists[idx].name + "!");
+                }
+              });
             }
           }));
         } else if (activePlaylistId !== "all") {
@@ -3975,16 +4346,20 @@
             class: "ui-btn",
             text: "+ New Playlist",
             onClick: function () {
-              var name = window.prompt("New playlist name:", "Favorites");
-              if (!name || !name.trim()) return;
-              var pl = { id: "pl_" + Date.now().toString(36), name: name.trim(), trackNames: [] };
-              playlists.push(pl);
-              savePlaylists();
-              activePlaylistId = "all";
-              renderPlaylistBar();
-              renderPlaylist();
-              window.Ultima.Sound.save();
-              window.Ultima.OS.toast("Created playlist '" + pl.name + "'! Click '+ PL' on tracks to add.");
+              window.Ultima.UI.prompt("New playlist name:", "Favorites", {
+                title: "New Playlist",
+                okLabel: "Create"
+              }).then(function (name) {
+                if (!name || !name.trim()) return;
+                var pl = { id: "pl_" + Date.now().toString(36), name: name.trim(), trackNames: [] };
+                playlists.push(pl);
+                savePlaylists();
+                activePlaylistId = "all";
+                renderPlaylistBar();
+                renderPlaylist();
+                window.Ultima.Sound.save();
+                window.Ultima.OS.toast("Created playlist '" + pl.name + "'! Click '+ PL' on tracks to add.");
+              });
             }
           }),
           btnDelPl
@@ -4442,11 +4817,13 @@
     };
   }
 
-  function renderSunPaintAdvance(container) {
+  function renderSunPaintAdvance(container, args) {
+    var src = "sunpaint-advance/index.html?v=4.12" +
+      (args && args.fileId ? "&fileId=" + encodeURIComponent(args.fileId) : "");
     var wrap = el("div", { class: "spa-embed-wrap" }, [
       el("iframe", {
         class: "spa-embed-frame",
-        src: "sunpaint-advance/index.html?v=4.0",
+        src: src,
         title: "SunPaint Advance"
       })
     ]);

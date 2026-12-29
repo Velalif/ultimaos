@@ -322,6 +322,17 @@
   }
 
   function createScenePreset(presetName) {
+    if (presetName === "blank") {
+      return {
+        version: 1,
+        name: "Untitled.m3d",
+        totalFrames: 30,
+        fps: 12,
+        objects: [],
+        keyframes: []
+      };
+    }
+
     if (presetName === "cube") {
       var cube = makePart({ id: "sun_cube", name: "Sun Cube", kind: "cube", color: "#f7c948", pos: [0, 0.5, 0], scale: [1, 1, 1] });
       return {
@@ -438,7 +449,7 @@
 
   /* ---------------- Main App Render ---------------- */
   function render(container, args) {
-    var scene = createScenePreset("buddy");
+    var scene = createScenePreset("blank");
     var activeFileId = (args && args.fileId) || null;
     var selectedId = scene.objects[0] ? scene.objects[0].id : null;
     var selectedVertIdx = 0;
@@ -860,36 +871,40 @@
     /* ---------------- Save / Open .m3d ---------------- */
     var openPickerBar = el("div", { class: "m3d-picker-bar hidden" });
     function showOpenPicker() {
-      openPickerBar.innerHTML = "";
-      var files = window.Ultima.FS.list("Projects").filter(function (f) { return /\.m3d$/i.test(f.name); });
-      openPickerBar.appendChild(el("span", { text: "Open .m3d from Projects/:", style: "font-weight:800;" }));
-      if (!files.length) {
-        openPickerBar.appendChild(el("span", { text: "No saved .m3d scenes yet — use Scene -> Save .m3d!" }));
-      } else {
-        files.forEach(function (f) {
-          openPickerBar.appendChild(el("button", {
-            type: "button", class: "ui-btn", text: "🧊 " + f.name,
-            onClick: function () { openPickerBar.classList.add("hidden"); loadProjectFile(f.id); }
-          }));
-        });
-      }
-      openPickerBar.appendChild(el("button", { type: "button", class: "ui-btn", style: "margin-left:auto;", text: "Close", onClick: function () { openPickerBar.classList.add("hidden"); } }));
-      openPickerBar.classList.remove("hidden");
+      window.Ultima.UI.openFileDialog({
+        title: "Open Meadow3D Scene (.m3d)",
+        startFolder: "Projects",
+        filter: function (f) { return /\.m3d$/i.test(f.name || ""); },
+        okLabel: "Open"
+      }).then(function (file) {
+        if (!file) return;
+        openPickerBar.classList.add("hidden");
+        loadProjectFile(file.id);
+      });
     }
 
     function saveProject() {
-      var entered = window.prompt("Save Meadow3D scene as (in UltimaOS/Projects/):", scene.name || "Scene.m3d");
-      if (!entered) return;
-      var fname = entered.trim();
-      if (!/\.m3d$/i.test(fname)) fname += ".m3d";
-      scene.name = fname;
-      var existing = activeFileId ? window.Ultima.FS.read(activeFileId) : null;
-      var targetId = (existing && existing.name.toLowerCase() === fname.toLowerCase()) ? activeFileId : null;
-      window.Ultima.FS.writeAsync("Projects", fname, "text", snapshot(), targetId).then(function (saved) {
-        activeFileId = saved.id;
-        window.Ultima.Sound.save();
-        window.Ultima.OS.toast("Saved " + saved.name + " to Projects/!");
-      }).catch(function (err) { window.Ultima.OS.toast(err.message); });
+      var existingInit = activeFileId ? window.Ultima.FS.read(activeFileId) : null;
+      var defFolder = (existingInit && existingInit.folder) || "Projects";
+      window.Ultima.UI.saveFileDialog({
+        title: "Save Meadow3D Scene (.m3d)",
+        defaultFolder: defFolder,
+        defaultName: scene.name || "Scene.m3d",
+        extension: ".m3d",
+        okLabel: "Save"
+      }).then(function (res) {
+        if (!res) return;
+        var fname = res.name;
+        if (!/\.m3d$/i.test(fname)) fname += ".m3d";
+        scene.name = fname;
+        var existing = activeFileId ? window.Ultima.FS.read(activeFileId) : null;
+        var targetId = (existing && existing.folder === res.folder && existing.name.toLowerCase() === fname.toLowerCase()) ? activeFileId : null;
+        window.Ultima.FS.writeAsync(res.folder, fname, "text", snapshot(), targetId).then(function (saved) {
+          activeFileId = saved.id;
+          window.Ultima.Sound.save();
+          window.Ultima.OS.toast("Saved " + saved.name + " to " + (saved.folder || res.folder) + "/!");
+        }).catch(function (err) { window.Ultima.OS.toast(err.message); });
+      });
     }
 
     function loadProjectFile(fileId) {

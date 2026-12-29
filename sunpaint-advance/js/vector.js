@@ -27,16 +27,27 @@
     return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
   }
 
-  /* ---------------- Douglas-Peucker Simplification ---------------- */
+  /* ---------------- Douglas-Peucker Simplification (Pressure-Aware!) ---------------- */
   function simplifyOpen(pts, eps) {
     if (!pts || pts.length <= 2) return pts ? pts.slice() : [];
     var dMax = 0;
     var idx = 0;
     var last = pts.length - 1;
+    var hasP = pts[0].length >= 3 && pts[last].length >= 3;
+    var sx = pts[0][0], sy = pts[0][1], ex = pts[last][0], ey = pts[last][1];
+    var dx = ex - sx, dy = ey - sy;
+    var lenSq = dx * dx + dy * dy;
     for (var i = 1; i < last; i++) {
-      var d = distToSeg(pts[i][0], pts[i][1], pts[0][0], pts[0][1], pts[last][0], pts[last][1]);
-      if (d > dMax) {
-        dMax = d;
+      var d = distToSeg(pts[i][0], pts[i][1], sx, sy, ex, ey);
+      var err = d;
+      if (hasP && pts[i].length >= 3) {
+        var t = lenSq > 1e-6 ? Math.max(0, Math.min(1, ((pts[i][0] - sx) * dx + (pts[i][1] - sy) * dy) / lenSq)) : 0;
+        var expectedP = pts[0][2] + (pts[last][2] - pts[0][2]) * t;
+        var pErr = Math.abs(pts[i][2] - expectedP) * 8;
+        if (pErr > err) err = pErr;
+      }
+      if (err > dMax) {
+        dMax = err;
         idx = i;
       }
     }
@@ -85,9 +96,24 @@
     ctx.lineTo(last[0], last[1]);
   }
 
+  function getSymbolItems(sym, frameNum, opts) {
+    if (!sym) return { items: [], frame: 1, fallbackState: null };
+    if (window.SPA && window.SPA.Runtime && window.SPA.Runtime.evaluateSymbolItems) {
+      return window.SPA.Runtime.evaluateSymbolItems(sym, frameNum || 1, opts || {});
+    }
+    return {
+      items: Array.isArray(sym.items) ? sym.items : [],
+      frame: 1,
+      fallbackState: (opts && opts.buttonState) || null
+    };
+  }
+
   /* ---------------- Vector Fill Bucket (Directed Edge Chaining) ---------------- */
   function computeVectorFill(items, stageW, stageH, clickX, clickY, opts) {
     var o = opts || {};
+    var ox = o.offsetX || 0;
+    var oy = o.offsetY || 0;
+    var frameNum = o.frame || 1;
     var gapMap = { none: 0, small: 3, medium: 6, large: 10 };
     var gapExtra = gapMap[o.gapClose || "small"] != null ? gapMap[o.gapClose || "small"] : 3;
     var fillColor = o.fillColor || "#f7c948";
@@ -104,11 +130,12 @@
     mCtx.clearRect(0, 0, mw, mh);
     mCtx.save();
     mCtx.scale(SCALE, SCALE);
+    if (ox || oy) mCtx.translate(ox, oy);
 
     // Draw ONLY boundary outlines (strokes, lines, rects, ovals) with gap-closing width
     (items || []).forEach(function (it) {
       if (!it || it.type === "fill" || it.type === "text") return;
-      drawBoundaryItem(mCtx, it, library, gapExtra / SCALE);
+      drawBoundaryItem(mCtx, it, library, gapExtra / SCALE, frameNum, 0);
     });
     mCtx.restore();
 
@@ -119,8 +146,8 @@
       if (raw[i * 4 + 3] > 40) barrier[i] = 1;
     }
 
-    var sx = Math.max(0, Math.min(mw - 1, Math.round(clickX * SCALE)));
-    var sy = Math.max(0, Math.min(mh - 1, Math.round(clickY * SCALE)));
+    var sx = Math.max(0, Math.min(mw - 1, Math.round((clickX + ox) * SCALE)));
+    var sy = Math.max(0, Math.min(mh - 1, Math.round((clickY + oy) * SCALE)));
 
     // If user clicked directly onto an outline pixel, nudge to nearest open pixel within 4px
     if (barrier[sy * mw + sx]) {
@@ -241,7 +268,10 @@
           var simp = simplifyClosed(loop, 1.55);
           if (simp.length >= 3) {
             contours.push(simp.map(function (pt) {
-              return [Math.round(pt[0] * 5) / 10, Math.round(pt[1] * 5) / 10];
+              return [
+                Math.round((pt[0] * 0.5 - ox) * 10) / 10,
+                Math.round((pt[1] * 0.5 - oy) * 10) / 10
+              ];
             }));
           }
         }
@@ -267,7 +297,9 @@
     return { ok: true, item: item };
   }
 
-  function drawBoundaryItem(ctx, item, library, extraWidth) {
+  function drawBoundaryItem(ctx, item, library, extraWidth, frameNum, depth) {
+    depth = depth || 0;
+    if (depth > 8) return;
     ctx.save();
     ctx.translate(item.x || 0, item.y || 0);
     if (item.rotation) ctx.rotate((item.rotation * Math.PI) / 180);
@@ -300,11 +332,108 @@
       ctx.stroke();
     } else if (item.type === "instance" && library && library[item.symbolId]) {
       var sym = library[item.symbolId];
-      (sym.items || []).forEach(function (ch) {
-        if (ch.type !== "fill" && ch.type !== "text") drawBoundaryItem(ctx, ch, library, extraWidth);
+      var ev = getSymbolItems(sym, frameNum || 1, { singleFrame: item.singleFrame });
+      ev.items.forEach(function (ch) {
+        if (ch.type !== "fill" && ch.type !== "text") drawBoundaryItem(ctx, ch, library, extraWidth, ev.frame, depth + 1);
       });
     }
     ctx.restore();
+  }
+
+  /* ---------------- Variable-Width Pressure Ribbon Builder ---------------- */
+  function isVariableStroke(item) {
+    return !!(item && item.type === "stroke" && item.variableWidth && item.points && item.points.length && item.points[0].length >= 3);
+  }
+
+  function buildVariableStrokeOutline(pts, maxWidth, minRatio) {
+    var n = pts ? pts.length : 0;
+    if (!n) return [];
+    var maxW = Math.max(1, Number(maxWidth) || 3);
+    var minR = minRatio != null ? Math.max(0.05, Math.min(0.95, Number(minRatio))) : 0.15;
+
+    function radiusAt(p) {
+      var pr = p != null ? Math.max(0.05, Math.min(1, Number(p))) : 1;
+      return Math.max(0.35, (maxW * 0.5) * (minR + (1 - minR) * pr));
+    }
+
+    if (n === 1) {
+      var r0 = radiusAt(pts[0][2]);
+      var dot = [];
+      for (var di = 0; di < 12; di++) {
+        var da = (di / 12) * Math.PI * 2;
+        dot.push([pts[0][0] + Math.cos(da) * r0, pts[0][1] + Math.sin(da) * r0]);
+      }
+      return dot;
+    }
+
+    // Smooth & densify centerline with 1-level quadratic midpoint subdivision
+    var sm = [];
+    if (n === 2) {
+      sm = [pts[0], pts[1]];
+    } else {
+      sm.push(pts[0]);
+      for (var i = 1; i < n - 1; i++) {
+        var a = pts[i - 1], b = pts[i], d = pts[i + 1];
+        var pA = a[2] != null ? a[2] : 1;
+        var pB = b[2] != null ? b[2] : 1;
+        var pD = d[2] != null ? d[2] : 1;
+        var m0 = [(a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5, (pA + pB) * 0.5];
+        var m1 = [(b[0] + d[0]) * 0.5, (b[1] + d[1]) * 0.5, (pB + pD) * 0.5];
+        for (var s = 1; s <= 3; s++) {
+          var t = s / 3, u = 1 - t;
+          sm.push([
+            u * u * m0[0] + 2 * u * t * b[0] + t * t * m1[0],
+            u * u * m0[1] + 2 * u * t * b[1] + t * t * m1[1],
+            u * u * m0[2] + 2 * u * t * pB + t * t * m1[2]
+          ]);
+        }
+      }
+      sm.push(pts[n - 1]);
+    }
+
+    var left = [], right = [];
+    var tx = 1, ty = 0;
+    for (var k = 0; k < sm.length; k++) {
+      var prev = sm[Math.max(0, k - 1)];
+      var next = sm[Math.min(sm.length - 1, k + 1)];
+      var dx = next[0] - prev[0];
+      var dy = next[1] - prev[1];
+      var len = Math.hypot(dx, dy);
+      if (len > 1e-5) { tx = dx / len; ty = dy / len; }
+      var rad = radiusAt(sm[k][2]);
+      var nx = -ty, ny = tx;
+      left.push([sm[k][0] + nx * rad, sm[k][1] + ny * rad]);
+      right.push([sm[k][0] - nx * rad, sm[k][1] - ny * rad]);
+    }
+
+    var poly = [];
+    for (var li = 0; li < left.length; li++) poly.push(left[li]);
+
+    // Rounded end cap (6 segments)
+    var endPt = sm[sm.length - 1];
+    var er = radiusAt(endPt[2]);
+    var eLA = Math.atan2(left[left.length - 1][1] - endPt[1], left[left.length - 1][0] - endPt[0]);
+    var eRA = Math.atan2(right[right.length - 1][1] - endPt[1], right[right.length - 1][0] - endPt[0]);
+    var eDir = (((eRA - eLA + Math.PI * 3) % (Math.PI * 2)) - Math.PI) >= 0 ? 1 : -1;
+    for (var ec = 1; ec < 6; ec++) {
+      var ea = eLA + Math.PI * (ec / 6) * eDir;
+      poly.push([endPt[0] + Math.cos(ea) * er, endPt[1] + Math.sin(ea) * er]);
+    }
+
+    for (var ri = right.length - 1; ri >= 0; ri--) poly.push(right[ri]);
+
+    // Rounded start cap (6 segments)
+    var startPt = sm[0];
+    var sr = radiusAt(startPt[2]);
+    var sRA = Math.atan2(right[0][1] - startPt[1], right[0][0] - startPt[0]);
+    var sLA = Math.atan2(left[0][1] - startPt[1], left[0][0] - startPt[0]);
+    var sDir = (((sLA - sRA + Math.PI * 3) % (Math.PI * 2)) - Math.PI) >= 0 ? 1 : -1;
+    for (var sc = 1; sc < 6; sc++) {
+      var sa = sRA + Math.PI * (sc / 6) * sDir;
+      poly.push([startPt[0] + Math.cos(sa) * sr, startPt[1] + Math.sin(sa) * sr]);
+    }
+
+    return poly;
   }
 
   /* ---------------- Main Vector Renderer ---------------- */
@@ -328,12 +457,28 @@
       ctx.fillStyle = item.fillColor || "#f7c948";
       ctx.fill("evenodd");
     } else if (item.type === "stroke" && item.points && item.points.length) {
-      ctx.strokeStyle = item.strokeColor || "#2d1b0b";
-      ctx.lineWidth = Math.max(1, item.strokeWidth || 3);
-      ctx.lineCap = "round";
-      ctx.lineJoin = "round";
-      traceSmoothPolyline(ctx, item.points);
-      ctx.stroke();
+      if (isVariableStroke(item)) {
+        var outline = buildVariableStrokeOutline(
+          item.points,
+          Math.max(1, item.strokeWidth || 3),
+          item.minWidthRatio != null ? item.minWidthRatio : 0.15
+        );
+        if (outline.length >= 3) {
+          ctx.beginPath();
+          ctx.moveTo(outline[0][0], outline[0][1]);
+          for (var oi = 1; oi < outline.length; oi++) ctx.lineTo(outline[oi][0], outline[oi][1]);
+          ctx.closePath();
+          ctx.fillStyle = item.strokeColor || "#2d1b0b";
+          ctx.fill();
+        }
+      } else {
+        ctx.strokeStyle = item.strokeColor || "#2d1b0b";
+        ctx.lineWidth = Math.max(1, item.strokeWidth || 3);
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+        traceSmoothPolyline(ctx, item.points);
+        ctx.stroke();
+      }
     } else if (item.type === "line") {
       ctx.strokeStyle = item.strokeColor || "#2d1b0b";
       ctx.lineWidth = Math.max(1, item.strokeWidth || 3);
@@ -393,17 +538,51 @@
         ctx.fillText(ln, 0, ly);
       });
     } else if (item.type === "instance" && library && library[item.symbolId]) {
+      var depth = o._depth || 0;
+      if (depth > 8) { ctx.restore(); return; }
       var sym = library[item.symbolId];
-      if (o.buttonState === "over") ctx.scale(1.06, 1.06);
-      else if (o.buttonState === "down") ctx.scale(0.95, 0.95);
-      (sym.items || []).forEach(function (ch) {
-        drawItem(ctx, ch, library, {});
-      });
-      if (o.buttonState === "over" && sym.kind === "button") {
+      var ev = getSymbolItems(sym, o.frame || 1, { buttonState: o.buttonState, singleFrame: item.singleFrame });
+      if (ev.fallbackState === "over") ctx.scale(1.06, 1.06);
+      else if (ev.fallbackState === "down") ctx.scale(0.95, 0.95);
+      // Draw symbol layers with mask support when available
+      if (Array.isArray(sym.layers) && window.SPA.Runtime && window.SPA.Runtime.evaluateLayerAtFrame) {
+        var sLayers = sym.layers;
+        for (var sli = sLayers.length - 1; sli >= 0; sli--) {
+          var sl = sLayers[sli];
+          if (!sl || !sl.visible || sl.role === "camera" || sl.role === "mask" || sl.role === "audio") continue;
+          var sItems = window.SPA.Runtime.evaluateLayerAtFrame(sl, ev.frame);
+          var sMask = null;
+          if (sl.role === "masked") {
+            for (var smi = sli - 1; smi >= 0; smi--) {
+              if (sLayers[smi].role === "mask" && sLayers[smi].visible) { sMask = sLayers[smi]; break; }
+              if (sLayers[smi].role !== "masked") break;
+            }
+          }
+          if (sMask) {
+            ctx.save();
+            ctx.globalAlpha *= Math.max(0, Math.min(1, sl.opacity != null ? sl.opacity : 1));
+            if (traceMaskPaths(ctx, window.SPA.Runtime.evaluateLayerAtFrame(sMask, ev.frame), library, ev.frame, depth + 1)) {
+              ctx.clip();
+            }
+            sItems.forEach(function (ch) { drawItem(ctx, ch, library, { frame: ev.frame, _depth: depth + 1 }); });
+            ctx.restore();
+          } else {
+            ctx.save();
+            ctx.globalAlpha *= Math.max(0, Math.min(1, sl.opacity != null ? sl.opacity : 1));
+            sItems.forEach(function (ch) { drawItem(ctx, ch, library, { frame: ev.frame, _depth: depth + 1 }); });
+            ctx.restore();
+          }
+        }
+      } else {
+        ev.items.forEach(function (ch) {
+          drawItem(ctx, ch, library, { frame: ev.frame, _depth: depth + 1 });
+        });
+      }
+      if (ev.fallbackState === "over") {
         ctx.save();
         ctx.globalAlpha = 0.18;
         ctx.fillStyle = "#ffffff";
-        var sb = getRawBoundsList(sym.items, library);
+        var sb = getRawBoundsList(ev.items, library, ev.frame, depth + 1);
         if (sb) ctx.fillRect(sb.minX - 2, sb.minY - 2, sb.maxX - sb.minX + 4, sb.maxY - sb.minY + 4);
         ctx.restore();
       }
@@ -412,8 +591,9 @@
   }
 
   /* ---------------- Bounding Boxes & Hit Testing ---------------- */
-  function getRawBounds(item, library) {
-    if (!item) return null;
+  function getRawBounds(item, library, frameNum, depth) {
+    depth = depth || 0;
+    if (!item || depth > 8) return null;
     var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
     function expand(x, y) {
       if (x < minX) minX = x;
@@ -449,16 +629,19 @@
       expand(-tw / 2, -th / 2);
       expand(tw / 2, th / 2);
     } else if (item.type === "instance" && library && library[item.symbolId]) {
-      return getRawBoundsList(library[item.symbolId].items || [], library);
+      var ev = getSymbolItems(library[item.symbolId], frameNum || 1, { singleFrame: item.singleFrame });
+      return getRawBoundsList(ev.items, library, ev.frame, depth + 1);
     }
     if (!isFinite(minX)) return null;
     return { minX: minX, minY: minY, maxX: maxX, maxY: maxY };
   }
 
-  function getRawBoundsList(items, library) {
+  function getRawBoundsList(items, library, frameNum, depth) {
+    depth = depth || 0;
+    if (depth > 8) return null;
     var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
     (items || []).forEach(function (it) {
-      var b = getItemBounds(it, library);
+      var b = getItemBounds(it, library, frameNum, depth);
       if (!b) return;
       if (b.x < minX) minX = b.x;
       if (b.y < minY) minY = b.y;
@@ -469,8 +652,8 @@
     return { minX: minX, minY: minY, maxX: maxX, maxY: maxY };
   }
 
-  function getItemBounds(item, library) {
-    var rb = getRawBounds(item, library);
+  function getItemBounds(item, library, frameNum, depth) {
+    var rb = getRawBounds(item, library, frameNum, depth);
     if (!rb) return null;
     var sx = item.scaleX != null ? item.scaleX : 1;
     var sy = item.scaleY != null ? item.scaleY : 1;
@@ -495,13 +678,333 @@
     return { x: minX, y: minY, w: maxX - minX, h: maxY - minY };
   }
 
-  function hitTestItems(items, library, px, py) {
+  /* ---------------- Shared Mask -> Directed-Edge Contour Extractor ---------------- */
+  function extractContoursFromMask(maskArr, mw, mh, scale, ox, oy, simpEps) {
+    var total = mw * mh;
+    var edgeMap = new Map();
+    function addEdge(ax, ay, bx, by) {
+      var key = (ax << 15) | ay;
+      var arr = edgeMap.get(key);
+      if (!arr) { arr = []; edgeMap.set(key, arr); }
+      arr.push([bx, by]);
+    }
+    for (var ey = 0; ey < mh; ey++) {
+      var erow = ey * mw;
+      for (var ex = 0; ex < mw; ex++) {
+        if (!maskArr[erow + ex]) continue;
+        if (ey === 0 || !maskArr[erow - mw + ex]) addEdge(ex, ey, ex + 1, ey);
+        if (ex === mw - 1 || !maskArr[erow + ex + 1]) addEdge(ex + 1, ey, ex + 1, ey + 1);
+        if (ey === mh - 1 || !maskArr[erow + mw + ex]) addEdge(ex + 1, ey + 1, ex, ey + 1);
+        if (ex === 0 || !maskArr[erow + ex - 1]) addEdge(ex, ey + 1, ex, ey);
+      }
+    }
+    var invS = 1 / scale;
+    var contours = [];
+    edgeMap.forEach(function (targets, startKey) {
+      while (targets.length > 0) {
+        var sx0 = startKey >> 15;
+        var sy0 = startKey & 0x7fff;
+        var first = targets.pop();
+        var loop = [[sx0, sy0]];
+        var cx = first[0], cy = first[1];
+        var guard = 0;
+        while ((cx !== sx0 || cy !== sy0) && guard < total + 50) {
+          guard++;
+          loop.push([cx, cy]);
+          var nextKey = (cx << 15) | cy;
+          var nextList = edgeMap.get(nextKey);
+          if (!nextList || !nextList.length) break;
+          var nxt = nextList.pop();
+          cx = nxt[0]; cy = nxt[1];
+        }
+        if (loop.length >= 4) {
+          var simp = simplifyClosed(loop, simpEps != null ? simpEps : 1.55);
+          if (simp.length >= 3) {
+            contours.push(simp.map(function (pt) {
+              return [
+                Math.round((pt[0] * invS - ox) * 10) / 10,
+                Math.round((pt[1] * invS - oy) * 10) / 10
+              ];
+            }));
+          }
+        }
+      }
+    });
+    return contours;
+  }
+
+  /* ---------------- Fill Brush (Paints Merged Vector Fill Shapes!) ---------------- */
+  function buildFillBrushItem(pts, maxWidth, minRatio, fillColor) {
+    var outline = buildVariableStrokeOutline(pts, maxWidth, minRatio);
+    if (!outline || outline.length < 3) return null;
+    var simp = outline.length > 6 ? simplifyClosed(outline, 0.75) : outline;
+    if (simp.length < 3) simp = outline;
+    return {
+      id: uid("fill"),
+      type: "fill",
+      contours: [simp.map(function (pt) {
+        return [Math.round(pt[0] * 10) / 10, Math.round(pt[1] * 10) / 10];
+      })],
+      fillColor: fillColor || "#f7c948",
+      opacity: 1,
+      x: 0,
+      y: 0,
+      scaleX: 1,
+      scaleY: 1,
+      rotation: 0
+    };
+  }
+
+  function rectsOverlapPad(a, b, pad) {
+    pad = pad || 2;
+    return !(a.x + a.w + pad < b.x || b.x + b.w + pad < a.x || a.y + a.h + pad < b.y || b.y + b.h + pad < a.y);
+  }
+
+  function mergeFillIntoItems(items, newFill, stageW, stageH, offsetX, offsetY) {
+    if (!newFill || newFill.type !== "fill") return items.concat([newFill]);
+    var newB = getItemBounds(newFill, {}, 1);
+    if (!newB) return items.concat([newFill]);
+    var normCol = String(newFill.fillColor || "").trim().toLowerCase();
+    var normOp = newFill.opacity != null ? Number(newFill.opacity) : 1;
+
+    var toMerge = [];
+    var keep = [];
+    (items || []).forEach(function (it) {
+      if (it && it.type === "fill" &&
+          String(it.fillColor || "").trim().toLowerCase() === normCol &&
+          Math.abs((it.opacity != null ? Number(it.opacity) : 1) - normOp) < 0.005) {
+        var b = getItemBounds(it, {}, 1);
+        if (b && rectsOverlapPad(b, newB, 2)) {
+          toMerge.push(it);
+          return;
+        }
+      }
+      keep.push(it);
+    });
+
+    if (!toMerge.length) {
+      return keep.concat([newFill]);
+    }
+
+    // Pull in any additional same-color fills touching the combined bounding region
+    var group = toMerge.concat([newFill]);
+    var changed = true;
+    while (changed) {
+      changed = false;
+      var gb = getRawBoundsList(group, {}, 1);
+      if (!gb) break;
+      var gRect = { x: gb.minX, y: gb.minY, w: gb.maxX - gb.minX, h: gb.maxY - gb.minY };
+      var nextKeep = [];
+      keep.forEach(function (it) {
+        if (it && it.type === "fill" &&
+            String(it.fillColor || "").trim().toLowerCase() === normCol &&
+            Math.abs((it.opacity != null ? Number(it.opacity) : 1) - normOp) < 0.005) {
+          var b = getItemBounds(it, {}, 1);
+          if (b && rectsOverlapPad(b, gRect, 2)) {
+            group.push(it);
+            changed = true;
+            return;
+          }
+        }
+        nextKeep.push(it);
+      });
+      keep = nextKeep;
+    }
+
+    // Raster-union inside the tight bounding box at 2x resolution
+    var comb = getRawBoundsList(group, {}, 1);
+    if (!comb) return keep.concat([newFill]);
+    var pad = 4;
+    var bx = Math.floor(comb.minX - pad);
+    var by = Math.floor(comb.minY - pad);
+    var bw = Math.max(8, Math.ceil(comb.maxX - comb.minX + pad * 2));
+    var bh = Math.max(8, Math.ceil(comb.maxY - comb.minY + pad * 2));
+    var SCALE = Math.min(2, 1024 / Math.max(bw, bh));
+    if (SCALE < 0.5) return (items || []).concat([newFill]);
+    var mw = Math.max(8, Math.ceil(bw * SCALE));
+    var mh = Math.max(8, Math.ceil(bh * SCALE));
+
+    var c = document.createElement("canvas");
+    c.width = mw;
+    c.height = mh;
+    var ctx = c.getContext("2d");
+    ctx.save();
+    ctx.scale(SCALE, SCALE);
+    ctx.translate(-bx, -by);
+    group.forEach(function (it) {
+      ctx.save();
+      ctx.translate(it.x || 0, it.y || 0);
+      if (it.rotation) ctx.rotate((it.rotation * Math.PI) / 180);
+      ctx.scale(it.scaleX != null ? it.scaleX : 1, it.scaleY != null ? it.scaleY : 1);
+      ctx.beginPath();
+      (it.contours || []).forEach(function (loop) {
+        if (!loop || loop.length < 3) return;
+        ctx.moveTo(loop[0][0], loop[0][1]);
+        for (var i = 1; i < loop.length; i++) ctx.lineTo(loop[i][0], loop[i][1]);
+        ctx.closePath();
+      });
+      ctx.fillStyle = "#000000";
+      ctx.fill("evenodd");
+      ctx.restore();
+    });
+    ctx.restore();
+
+    var data = ctx.getImageData(0, 0, mw, mh).data;
+    var total = mw * mh;
+    var mask = new Uint8Array(total);
+    for (var mi = 0; mi < total; mi++) {
+      if (data[mi * 4 + 3] > 100) mask[mi] = 1;
+    }
+
+    var mergedContours = extractContoursFromMask(mask, mw, mh, SCALE, -bx, -by, 1.0);
+    if (!mergedContours.length) return (items || []).concat([newFill]);
+
+    var merged = {
+      id: toMerge[0].id || uid("fill"),
+      type: "fill",
+      contours: mergedContours,
+      fillColor: newFill.fillColor,
+      opacity: normOp,
+      x: 0,
+      y: 0,
+      scaleX: 1,
+      scaleY: 1,
+      rotation: 0
+    };
+    return keep.concat([merged]);
+  }
+
+  /* ---------------- Geometric Point-In-Shape Helpers ---------------- */
+  function pointInPoly(px, py, pts) {
+    if (!pts || pts.length < 3) return false;
+    var inside = false;
+    for (var i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+      var xi = pts[i][0], yi = pts[i][1];
+      var xj = pts[j][0], yj = pts[j][1];
+      var intersect = ((yi > py) !== (yj > py)) && (px < ((xj - xi) * (py - yi)) / (yj - yi + 1e-9) + xi);
+      if (intersect) inside = !inside;
+    }
+    return inside;
+  }
+
+  function pointInContours(px, py, contours) {
+    if (!contours || !contours.length) return false;
+    var inside = false;
+    for (var ci = 0; ci < contours.length; ci++) {
+      if (pointInPoly(px, py, contours[ci])) inside = !inside;
+    }
+    return inside;
+  }
+
+  function inverseTransformPt(item, wx, wy) {
+    var dx = wx - (item.x || 0);
+    var dy = wy - (item.y || 0);
+    var rad = -((item.rotation || 0) * Math.PI) / 180;
+    var c = Math.cos(rad), s = Math.sin(rad);
+    var rx = dx * c - dy * s;
+    var ry = dx * s + dy * c;
+    var sx = item.scaleX != null ? item.scaleX : 1;
+    var sy = item.scaleY != null ? item.scaleY : 1;
+    if (Math.abs(sx) < 1e-5) sx = 1;
+    if (Math.abs(sy) < 1e-5) sy = 1;
+    return [rx / sx, ry / sy];
+  }
+
+  function hitTestSingle(item, library, wx, wy, frameNum, depth) {
+    if (!item || depth > 8) return false;
+    var lp = inverseTransformPt(item, wx, wy);
+    var lx = lp[0], ly = lp[1];
+    var scaleAvg = Math.max(0.1, (Math.abs(item.scaleX != null ? item.scaleX : 1) + Math.abs(item.scaleY != null ? item.scaleY : 1)) * 0.5);
+    var tol = Math.max(4, 6 / scaleAvg);
+
+    if (item.type === "stroke" && item.points && item.points.length) {
+      var maxW = Math.max(1, item.strokeWidth || 3);
+      if (item.points.length === 1) {
+        return Math.hypot(lx - item.points[0][0], ly - item.points[0][1]) <= maxW * 0.5 + tol;
+      }
+      for (var i = 0; i < item.points.length - 1; i++) {
+        var pA = item.points[i], pB = item.points[i + 1];
+        var wHalf = maxW * 0.5;
+        if (item.variableWidth && pA.length >= 3 && pB.length >= 3) {
+          var minR = item.minWidthRatio != null ? item.minWidthRatio : 0.15;
+          var pr = Math.max(pA[2], pB[2]);
+          wHalf = maxW * 0.5 * (minR + (1 - minR) * pr);
+        }
+        if (distToSeg(lx, ly, pA[0], pA[1], pB[0], pB[1]) <= wHalf + tol) return true;
+      }
+      return false;
+    }
+
+    if (item.type === "line") {
+      var lw = Math.max(1, item.strokeWidth || 3) * 0.5;
+      return distToSeg(lx, ly, item.x1, item.y1, item.x2, item.y2) <= lw + tol;
+    }
+
+    if (item.type === "fill" && item.contours && item.contours.length) {
+      if (pointInContours(lx, ly, item.contours)) return true;
+      for (var ci = 0; ci < item.contours.length; ci++) {
+        var loop = item.contours[ci];
+        for (var li = 0; li < loop.length; li++) {
+          var a = loop[li], b = loop[(li + 1) % loop.length];
+          if (distToSeg(lx, ly, a[0], a[1], b[0], b[1]) <= 4 / scaleAvg) return true;
+        }
+      }
+      return false;
+    }
+
+    if (item.type === "rect") {
+      var rx = item.x1 != null ? item.x1 : -item.w / 2;
+      var ry = item.y1 != null ? item.y1 : -item.h / 2;
+      var rw = item.w || 0, rh = item.h || 0;
+      var hasFill = item.fillColor && item.fillColor !== "none";
+      var hasStroke = item.strokeColor && item.strokeColor !== "none" && (item.strokeWidth || 0) > 0;
+      var sw = hasStroke ? (item.strokeWidth || 0) * 0.5 + tol : tol;
+      if (hasFill && lx >= rx - 2 && lx <= rx + rw + 2 && ly >= ry - 2 && ly <= ry + rh + 2) return true;
+      if (hasStroke || !hasFill) {
+        if (distToSeg(lx, ly, rx, ry, rx + rw, ry) <= sw) return true;
+        if (distToSeg(lx, ly, rx + rw, ry, rx + rw, ry + rh) <= sw) return true;
+        if (distToSeg(lx, ly, rx + rw, ry + rh, rx, ry + rh) <= sw) return true;
+        if (distToSeg(lx, ly, rx, ry + rh, rx, ry) <= sw) return true;
+      }
+      return false;
+    }
+
+    if (item.type === "oval") {
+      var rxO = Math.max(1, Math.abs(item.w || 0) / 2);
+      var ryO = Math.max(1, Math.abs(item.h || 0) / 2);
+      var nd = Math.sqrt((lx * lx) / (rxO * rxO) + (ly * ly) / (ryO * ryO));
+      var hasOFill = item.fillColor && item.fillColor !== "none";
+      var hasOStroke = item.strokeColor && item.strokeColor !== "none" && (item.strokeWidth || 0) > 0;
+      if (hasOFill && nd <= 1.04) return true;
+      if (hasOStroke || !hasOFill) {
+        var rAvg = Math.max(4, (rxO + ryO) * 0.5);
+        var band = (((item.strokeWidth || 2) * 0.5) + tol) / rAvg;
+        return Math.abs(nd - 1) <= Math.max(0.08, band);
+      }
+      return false;
+    }
+
+    if (item.type === "text") {
+      var rbT = getRawBounds(item, library, frameNum, depth);
+      if (!rbT) return false;
+      return lx >= rbT.minX - 4 && lx <= rbT.maxX + 4 && ly >= rbT.minY - 4 && ly <= rbT.maxY + 4;
+    }
+
+    if (item.type === "instance" && library && library[item.symbolId]) {
+      var ev = getSymbolItems(library[item.symbolId], frameNum || 1, { singleFrame: item.singleFrame });
+      for (var ii = ev.items.length - 1; ii >= 0; ii--) {
+        if (hitTestSingle(ev.items[ii], library, lx, ly, ev.frame, depth + 1)) return true;
+      }
+      return false;
+    }
+
+    return false;
+  }
+
+  function hitTestItems(items, library, px, py, frameNum) {
     for (var i = items.length - 1; i >= 0; i--) {
-      var it = items[i];
-      var b = getItemBounds(it, library);
-      if (!b) continue;
-      if (px >= b.x - 4 && px <= b.x + b.w + 4 && py >= b.y - 4 && py <= b.y + b.h + 4) {
-        return it;
+      if (hitTestSingle(items[i], library, px, py, frameNum, 0)) {
+        return items[i];
       }
     }
     return null;
@@ -512,7 +1015,9 @@
     return String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   }
 
-  function itemToSVG(item, library) {
+  function itemToSVG(item, library, frameNum, depth) {
+    depth = depth || 0;
+    if (depth > 8) return "";
     var tf = "translate(" + (item.x || 0) + " " + (item.y || 0) + ")" +
       (item.rotation ? " rotate(" + item.rotation + ")" : "") +
       " scale(" + (item.scaleX != null ? item.scaleX : 1) + " " + (item.scaleY != null ? item.scaleY : 1) + ")";
@@ -525,6 +1030,17 @@
       return '<path d="' + d + '" fill="' + escXml(item.fillColor) + '" fill-rule="evenodd" transform="' + tf + '"' + op + "/>";
     }
     if (item.type === "stroke" && item.points && item.points.length) {
+      if (isVariableStroke(item)) {
+        var outline = buildVariableStrokeOutline(
+          item.points,
+          Math.max(1, item.strokeWidth || 3),
+          item.minWidthRatio != null ? item.minWidthRatio : 0.15
+        );
+        if (outline.length >= 3) {
+          var vd = "M" + outline.map(function (p) { return (Math.round(p[0] * 10) / 10) + " " + (Math.round(p[1] * 10) / 10); }).join(" L") + " Z";
+          return '<path d="' + vd + '" fill="' + escXml(item.strokeColor || "#2d1b0b") + '" transform="' + tf + '"' + op + "/>";
+        }
+      }
       var sd = "M" + item.points.map(function (p) { return p[0] + " " + p[1]; }).join(" L");
       return '<path d="' + sd + '" fill="none" stroke="' + escXml(item.strokeColor) + '" stroke-width="' + (item.strokeWidth || 3) + '" stroke-linecap="round" stroke-linejoin="round" transform="' + tf + '"' + op + "/>";
     }
@@ -543,16 +1059,17 @@
       return '<text x="0" y="0" text-anchor="middle" dominant-baseline="middle" font-family="' + escXml(item.fontFamily || "Tahoma, sans-serif") + '" font-size="' + (item.fontSize || 24) + '" font-weight="' + (item.bold ? "bold" : "normal") + '" fill="' + escXml(item.color || "#2d1b0b") + '" transform="' + tf + '"' + op + ">" + escXml(item.content) + "</text>";
     }
     if (item.type === "instance" && library && library[item.symbolId]) {
-      var inner = (library[item.symbolId].items || []).map(function (ch) { return itemToSVG(ch, library); }).join("");
+      var ev = getSymbolItems(library[item.symbolId], frameNum || 1, { singleFrame: item.singleFrame });
+      var inner = ev.items.map(function (ch) { return itemToSVG(ch, library, ev.frame, depth + 1); }).join("");
       return '<g transform="' + tf + '"' + op + ">" + inner + "</g>";
     }
     return "";
   }
 
-  function exportFrameSVG(project, frameItems) {
+  function exportFrameSVG(project, frameItems, frameNum) {
     var w = project.width || 550;
     var h = project.height || 400;
-    var body = (frameItems || []).map(function (it) { return "  " + itemToSVG(it, project.library || {}); }).join("\n");
+    var body = (frameItems || []).map(function (it) { return "  " + itemToSVG(it, project.library || {}, frameNum || 1, 0); }).join("\n");
     return (
       '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + w + " " + h + '" width="' + w + '" height="' + h + '">\n' +
       '  <rect width="' + w + '" height="' + h + '" fill="' + escXml(project.bgColor || "#ffffff") + '"/>\n' +
@@ -576,7 +1093,13 @@
   function itemToWorldPolyline(item) {
     if (!item) return null;
     if (item.type === "stroke" && item.points && item.points.length >= 2) {
-      return { closed: false, pts: item.points.map(function (p) { return transformPt(item, p[0], p[1]); }) };
+      return {
+        closed: false,
+        pts: item.points.map(function (p) {
+          var tp = transformPt(item, p[0], p[1]);
+          return p.length >= 3 ? [tp[0], tp[1], p[2]] : tp;
+        })
+      };
     }
     if (item.type === "line") {
       return { closed: false, pts: [transformPt(item, item.x1, item.y1), transformPt(item, item.x2, item.y2)] };
@@ -621,10 +1144,13 @@
         if (s <= cum[i] || i === cum.length - 1) {
           var len = cum[i] - cum[i - 1];
           var t = len > 1e-6 ? Math.max(0, Math.min(1, (s - cum[i - 1]) / len)) : 0;
-          return [
-            Math.round((pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * t) * 10) / 10,
-            Math.round((pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * t) * 10) / 10
-          ];
+          var rx = Math.round((pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * t) * 10) / 10;
+          var ry = Math.round((pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * t) * 10) / 10;
+          if (pts[i - 1].length >= 3 && pts[i].length >= 3) {
+            var rp = Math.round((pts[i - 1][2] + (pts[i][2] - pts[i - 1][2]) * t) * 100) / 100;
+            return [rx, ry, rp];
+          }
+          return [rx, ry];
         }
       }
       return pts[0].slice();
@@ -632,7 +1158,9 @@
     out.push(interp(s0));
     for (var j = 0; j < pts.length; j++) {
       if (cum[j] > s0 + 0.05 && cum[j] < s1 - 0.05) {
-        out.push([Math.round(pts[j][0] * 10) / 10, Math.round(pts[j][1] * 10) / 10]);
+        var jx = Math.round(pts[j][0] * 10) / 10;
+        var jy = Math.round(pts[j][1] * 10) / 10;
+        out.push(pts[j].length >= 3 ? [jx, jy, pts[j][2]] : [jx, jy]);
       }
     }
     out.push(interp(s1));
@@ -677,6 +1205,8 @@
       points: pts,
       strokeColor: srcItem.strokeColor || "#2d1b0b",
       strokeWidth: srcItem.strokeWidth || 3,
+      variableWidth: !!srcItem.variableWidth,
+      minWidthRatio: srcItem.variableWidth ? srcItem.minWidthRatio : undefined,
       opacity: srcItem.opacity != null ? srcItem.opacity : 1,
       x: 0, y: 0, scaleX: 1, scaleY: 1, rotation: 0
     };
@@ -688,9 +1218,16 @@
       var a = pts[i - 1], b = pts[i];
       var d = Math.hypot(b[0] - a[0], b[1] - a[1]);
       var steps = Math.max(1, Math.ceil(d / maxStep));
+      var hasP = a.length >= 3 && b.length >= 3;
       for (var k = 1; k <= steps; k++) {
         var t = k / steps;
-        out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+        var sx = a[0] + (b[0] - a[0]) * t;
+        var sy = a[1] + (b[1] - a[1]) * t;
+        if (hasP) {
+          out.push([sx, sy, Math.round((a[2] + (b[2] - a[2]) * t) * 100) / 100]);
+        } else {
+          out.push([sx, sy]);
+        }
       }
     }
     return out;
@@ -714,8 +1251,8 @@
           var hitPad = radius + (it.strokeWidth || 3) * 0.5;
           if (hit.dist <= hitPad) { changed = true; return; }
         } else if (it.type === "fill") {
-          var fb = getItemBounds(it, lib);
-          if (fb && ex >= fb.x - radius && ex <= fb.x + fb.w + radius && ey >= fb.y - radius && ey <= fb.y + fb.h + radius) {
+          var lpF = inverseTransformPt(it, ex, ey);
+          if (pointInContours(lpF[0], lpF[1], it.contours)) {
             changed = true; return;
           }
         }
@@ -737,7 +1274,9 @@
           var seg = [];
           dense.forEach(function (pt) {
             if (Math.hypot(pt[0] - ex, pt[1] - ey) > hitPad) {
-              seg.push([Math.round(pt[0] * 10) / 10, Math.round(pt[1] * 10) / 10]);
+              var tx = Math.round(pt[0] * 10) / 10;
+              var ty = Math.round(pt[1] * 10) / 10;
+              seg.push(pt.length >= 3 ? [tx, ty, pt[2]] : [tx, ty]);
             } else if (seg.length >= 2) {
               out.push(makeSubStroke(it, simplifyOpen(seg, 0.8)));
               seg = [];
@@ -748,8 +1287,64 @@
           if (seg.length >= 2) out.push(makeSubStroke(it, simplifyOpen(seg, 0.8)));
           return;
         }
+        if (it.type === "fill" && it.contours && it.contours.length) {
+          var fb = getItemBounds(it, lib);
+          if (fb && rectsOverlapPad(fb, { x: ex - radius, y: ey - radius, w: radius * 2, h: radius * 2 }, 1)) {
+            var padF = 4;
+            var bx = Math.floor(fb.x - padF);
+            var by = Math.floor(fb.y - padF);
+            var bw = Math.max(8, Math.ceil(fb.w + padF * 2));
+            var bh = Math.max(8, Math.ceil(fb.h + padF * 2));
+            var SC = Math.min(2, 900 / Math.max(bw, bh));
+            var mw = Math.max(8, Math.ceil(bw * SC));
+            var mh = Math.max(8, Math.ceil(bh * SC));
+            var ec = document.createElement("canvas");
+            ec.width = mw;
+            ec.height = mh;
+            var eg = ec.getContext("2d");
+            eg.save();
+            eg.scale(SC, SC);
+            eg.translate(-bx, -by);
+            eg.save();
+            eg.translate(it.x || 0, it.y || 0);
+            if (it.rotation) eg.rotate((it.rotation * Math.PI) / 180);
+            eg.scale(it.scaleX != null ? it.scaleX : 1, it.scaleY != null ? it.scaleY : 1);
+            eg.beginPath();
+            it.contours.forEach(function (lp) {
+              if (!lp || lp.length < 3) return;
+              eg.moveTo(lp[0][0], lp[0][1]);
+              for (var li = 1; li < lp.length; li++) eg.lineTo(lp[li][0], lp[li][1]);
+              eg.closePath();
+            });
+            eg.fillStyle = "#000";
+            eg.fill("evenodd");
+            eg.restore();
+            eg.globalCompositeOperation = "destination-out";
+            eg.beginPath();
+            eg.arc(ex, ey, radius, 0, Math.PI * 2);
+            eg.fill();
+            eg.restore();
+
+            var imgData = eg.getImageData(0, 0, mw, mh).data;
+            var tot = mw * mh;
+            var mArr = new Uint8Array(tot);
+            var anyLeft = false;
+            for (var pi = 0; pi < tot; pi++) {
+              if (imgData[pi * 4 + 3] > 100) { mArr[pi] = 1; anyLeft = true; }
+            }
+            changed = true;
+            if (!anyLeft) return;
+            var newContours = extractContoursFromMask(mArr, mw, mh, SC, -bx, -by, 1.0);
+            if (newContours.length) {
+              out.push(Object.assign({}, it, { contours: newContours, x: 0, y: 0, scaleX: 1, scaleY: 1, rotation: 0 }));
+            }
+            return;
+          }
+          out.push(it);
+          return;
+        }
         var b = getItemBounds(it, lib);
-        if ((it.type === "fill" || it.type === "rect" || it.type === "oval") && b &&
+        if ((it.type === "rect" || it.type === "oval") && b &&
             ex >= b.x && ex <= b.x + b.w && ey >= b.y && ey <= b.y + b.h) {
           changed = true; return;
         }
@@ -848,11 +1443,13 @@
   }
 
   /* ---------------- Mask Clip Path Helper ---------------- */
-  function traceMaskPaths(ctx, items, library) {
+  function traceMaskPaths(ctx, items, library, frameNum, depth) {
+    depth = depth || 0;
+    if (depth > 8) return false;
     var count = 0;
     ctx.beginPath();
-    function addShape(it) {
-      if (!it) return;
+    function addShape(it, curF, curD) {
+      if (!it || curD > 8) return;
       if (it.type === "rect") {
         var rx = (it.x || 0) + (it.x1 != null ? it.x1 : -it.w / 2);
         var ry = (it.y || 0) + (it.y1 != null ? it.y1 : -it.h / 2);
@@ -883,15 +1480,16 @@
           count++;
         });
       } else if (it.type === "instance" && library && library[it.symbolId]) {
-        (library[it.symbolId].items || []).forEach(function (ch) {
+        var ev = getSymbolItems(library[it.symbolId], curF || 1, { singleFrame: it.singleFrame });
+        ev.items.forEach(function (ch) {
           addShape(Object.assign({}, ch, {
             x: (it.x || 0) + (ch.x || 0) * (it.scaleX != null ? it.scaleX : 1),
             y: (it.y || 0) + (ch.y || 0) * (it.scaleY != null ? it.scaleY : 1)
-          }));
+          }), ev.frame, curD + 1);
         });
       }
     }
-    (items || []).forEach(addShape);
+    (items || []).forEach(function (it) { addShape(it, frameNum || 1, depth); });
     return count > 0;
   }
 
@@ -900,12 +1498,16 @@
     clone: clone,
     simplifyPoints: simplifyOpen,
     simplifyClosed: simplifyClosed,
+    buildVariableStrokeOutline: buildVariableStrokeOutline,
+    buildFillBrushItem: buildFillBrushItem,
+    mergeFillIntoItems: mergeFillIntoItems,
     computeVectorFill: computeVectorFill,
     eraseVectorItems: eraseVectorItems,
     traceMaskPaths: traceMaskPaths,
     drawItem: drawItem,
     getItemBounds: getItemBounds,
     hitTestItems: hitTestItems,
+    pointInContours: pointInContours,
     exportFrameSVG: exportFrameSVG
   };
 })();

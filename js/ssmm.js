@@ -137,23 +137,7 @@
       settings: { width: 640, height: 360, fps: 24, aspectRatio: "16:9", snapEnabled: true },
       media: [],
       tracks: defaultTracks(),
-      clips: [
-        {
-          id: uid("clip"),
-          kind: "text",
-          mediaId: "",
-          trackId: "t1",
-          timelineStart: 0,
-          sourceStart: 0,
-          sourceEnd: 3.0,
-          volume: 1.0,
-          muted: false,
-          label: "Intro Card",
-          text: defaultTextStyle(true),
-          transform: defaultTransform(),
-          effects: defaultEffects()
-        }
-      ]
+      clips: []
     };
   }
 
@@ -997,9 +981,42 @@
     ]);
 
     var osDropdown = el("div", { class: "app-dropdown hidden" }, [
-      el("button", { type: "button", class: "app-dropdown-item", text: "🖼️ Image / GIF", onClick: function () { closeImportMenus(); refreshFsPicker("image"); fsPickerBar.classList.remove("hidden"); } }),
-      el("button", { type: "button", class: "app-dropdown-item", text: "🎵 Audio", onClick: function () { closeImportMenus(); refreshFsPicker("audio"); fsPickerBar.classList.remove("hidden"); } }),
-      el("button", { type: "button", class: "app-dropdown-item", text: "🎬 Video", onClick: function () { closeImportMenus(); refreshFsPicker("video"); fsPickerBar.classList.remove("hidden"); } })
+      el("button", {
+        type: "button", class: "app-dropdown-item", text: "🖼️ Image / GIF...",
+        onClick: function () {
+          closeImportMenus();
+          window.Ultima.UI.openFileDialog({
+            title: "Import Image / GIF from UltimaOS",
+            startFolder: "Pictures",
+            filter: function (f) { return f.type === "image"; },
+            okLabel: "Import"
+          }).then(function (file) { if (file) importFromUltimaFS(file); });
+        }
+      }),
+      el("button", {
+        type: "button", class: "app-dropdown-item", text: "🎵 Audio...",
+        onClick: function () {
+          closeImportMenus();
+          window.Ultima.UI.openFileDialog({
+            title: "Import Audio from UltimaOS",
+            startFolder: "Music",
+            filter: function (f) { return f.type === "audio" || f.type === "synth"; },
+            okLabel: "Import"
+          }).then(function (file) { if (file) importFromUltimaFS(file); });
+        }
+      }),
+      el("button", {
+        type: "button", class: "app-dropdown-item", text: "🎬 Video...",
+        onClick: function () {
+          closeImportMenus();
+          window.Ultima.UI.openFileDialog({
+            title: "Import Video from UltimaOS",
+            startFolder: "Pictures",
+            filter: function (f) { return f.type === "video" || /\.(webm|mp4|mov|ogv|m4v)$/i.test(f.name || ""); },
+            okLabel: "Import"
+          }).then(function (file) { if (file) importFromUltimaFS(file); });
+        }
+      })
     ]);
 
     function closeImportMenus() {
@@ -1053,18 +1070,27 @@
       el("button", {
         type: "button", class: "ui-btn", html: "&#128190; Save .ssmm",
         onClick: function () {
-          var entered = window.prompt("Save SSMM project as (in UltimaOS/Projects/):", project.name);
-          if (!entered) return;
-          var fname = entered.trim();
-          if (!/\.ssmm$/i.test(fname)) fname += ".ssmm";
-          project.name = fname;
-          var existing = activeFileId ? window.Ultima.FS.read(activeFileId) : null;
-          var targetId = (existing && existing.name.toLowerCase() === fname.toLowerCase()) ? activeFileId : null;
-          window.Ultima.FS.writeAsync("Projects", fname, "text", snapshotProjectData(), targetId).then(function (saved) {
-            activeFileId = saved.id;
-            window.Ultima.Sound.save();
-            window.Ultima.OS.toast("Saved " + saved.name + " to Projects/!");
-          }).catch(function (err) { window.Ultima.OS.toast(err.message); });
+          var existingInit = activeFileId ? window.Ultima.FS.read(activeFileId) : null;
+          var defFolder = (existingInit && existingInit.folder) || "Projects";
+          window.Ultima.UI.saveFileDialog({
+            title: "Save SSMM Project (.ssmm)",
+            defaultFolder: defFolder,
+            defaultName: project.name || "Project.ssmm",
+            extension: ".ssmm",
+            okLabel: "Save"
+          }).then(function (res) {
+            if (!res) return;
+            var fname = res.name;
+            if (!/\.ssmm$/i.test(fname)) fname += ".ssmm";
+            project.name = fname;
+            var existing = activeFileId ? window.Ultima.FS.read(activeFileId) : null;
+            var targetId = (existing && existing.folder === res.folder && existing.name.toLowerCase() === fname.toLowerCase()) ? activeFileId : null;
+            window.Ultima.FS.writeAsync(res.folder, fname, "text", snapshotProjectData(), targetId).then(function (saved) {
+              activeFileId = saved.id;
+              window.Ultima.Sound.save();
+              window.Ultima.OS.toast("Saved " + saved.name + " to " + (saved.folder || res.folder) + "/!");
+            }).catch(function (err) { window.Ultima.OS.toast(err.message); });
+          });
         }
       }),
       btnExportGif,
@@ -1106,8 +1132,12 @@
               type: "button", class: "ui-btn", text: "Rename",
               onClick: function (e) {
                 e.stopPropagation();
-                var nn = window.prompt("Project alias for this file:", m.name);
-                if (nn && nn.trim()) { m.name = nn.trim(); renderCollections(); }
+                window.Ultima.UI.prompt("Project alias for this file:", m.name, {
+                  title: "Rename Clip",
+                  okLabel: "Rename"
+                }).then(function (nn) {
+                  if (nn && nn.trim()) { m.name = nn.trim(); renderCollections(); }
+                });
               }
             })
           ])

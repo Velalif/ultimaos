@@ -101,6 +101,10 @@ html[data-theme="dsi-classic"] {
 
 *, *::before, *::after {
   box-sizing: border-box;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
 }
 
 html, body {
@@ -119,7 +123,261 @@ html, body {
   -webkit-tap-highlight-color: transparent;
 }
 
-input, textarea, select {
+/* =========================================================================
+   SunScroll — Custom From-Scratch Retro Scrollbars (All Apps & Browsers)
+   Hides native OS/Firefox/Chromium scrollbars completely while preserving
+   native wheel, touch, keyboard, and programmatic scrolling.
+   ========================================================================= */
+* {
+  scrollbar-width: none !important;
+}
+
+*::-webkit-scrollbar {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+}
+
+.ss-host {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 18;
+  overflow: hidden;
+}
+
+.ss-bar {
+  position: absolute;
+  display: flex;
+  pointer-events: auto;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+  box-sizing: border-box;
+}
+
+.ss-bar-v {
+  flex-direction: column;
+}
+
+.ss-bar-h {
+  flex-direction: row;
+}
+
+.ss-btn {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  padding: 0;
+  border: 1px solid #96a4b8;
+  border-radius: 0;
+  background: #dde3ec;
+  color: #2d3b4d;
+  box-shadow: inset 1px 1px 0 rgba(255, 255, 255, 0.8);
+  cursor: pointer;
+}
+
+.ss-bar-v .ss-btn {
+  width: 15px;
+  height: 15px;
+}
+
+.ss-bar-h .ss-btn {
+  width: 15px;
+  height: 15px;
+}
+
+.ss-btn:hover,
+.ss-btn.is-active {
+  background: #fce7a8;
+  border-color: #b88214;
+}
+
+.ss-btn.is-active {
+  background: #f0c24b;
+  border-color: #8f6208;
+}
+
+.ss-arrow {
+  display: block;
+  pointer-events: none;
+}
+
+.ss-track {
+  flex: 1 1 auto;
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  background: #e4e8ef;
+  border: 1px solid #c3cbd8;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+.ss-bar-v .ss-track {
+  border-top: none;
+  border-bottom: none;
+}
+
+.ss-bar-h .ss-track {
+  border-left: none;
+  border-right: none;
+}
+
+.ss-thumb {
+  position: absolute;
+  box-sizing: border-box;
+  background: linear-gradient(180deg, #cfd9e6 0%, #aebdd1 100%);
+  border: 1px solid #7e92ad;
+  border-radius: 2px;
+  box-shadow: inset 1px 1px 0 rgba(255, 255, 255, 0.72);
+  cursor: default;
+}
+
+.ss-bar-v .ss-thumb {
+  left: 0;
+  right: 0;
+  top: 0;
+}
+
+.ss-bar-h .ss-thumb {
+  top: 0;
+  bottom: 0;
+  left: 0;
+  background: linear-gradient(90deg, #cfd9e6 0%, #aebdd1 100%);
+}
+
+.ss-thumb:hover {
+  background: linear-gradient(180deg, #fce08b 0%, #e6a924 100%);
+  border-color: #9c6a08;
+}
+
+.ss-bar-h .ss-thumb:hover {
+  background: linear-gradient(90deg, #fce08b 0%, #e6a924 100%);
+}
+
+.ss-thumb.is-dragging {
+  background: linear-gradient(180deg, #e6a924 0%, #c9860d 100%);
+  border-color: #7a5004;
+}
+
+.ss-bar-h .ss-thumb.is-dragging {
+  background: linear-gradient(90deg, #e6a924 0%, #c9860d 100%);
+}
+
+.ss-corner {
+  position: absolute;
+  pointer-events: auto;
+  box-sizing: border-box;
+  background: #d8dee8;
+  border-top: 1px solid #b8c2d0;
+  border-left: 1px solid #b8c2d0;
+}
+
+.ss-bar.is-disabled .ss-thumb {
+  display: none;
+}
+
+.ss-bar.is-disabled .ss-btn {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.ss-bar.is-disabled .ss-btn:hover {
+  background: #dde3ec;
+  border-color: #96a4b8;
+}
+
+/* Compact variant for Start Menu & Mobile Tile Grid */
+.ss-compact .ss-btn {
+  display: none;
+}
+
+.ss-compact .ss-track {
+  background: rgba(180, 198, 218, 0.35);
+  border: none;
+  border-radius: 99px;
+}
+
+.ss-compact .ss-thumb {
+  background: linear-gradient(180deg, #b8cce2 0%, #8ea9c7 100%);
+  border: 2px solid rgba(255, 255, 255, 0.72);
+  border-radius: 99px;
+  box-shadow: none;
+}
+
+.ss-compact .ss-thumb:hover,
+.ss-compact .ss-thumb.is-dragging {
+  background: linear-gradient(180deg, #f9d15c 0%, #d99b18 100%);
+  border-color: rgba(255, 255, 255, 0.85);
+}
+
+/* SunTile dark slate-blue variant */
+.ss-theme-suntile .ss-btn {
+  width: 16px;
+  height: 16px;
+  background: #8da6bf;
+  border-color: #243647;
+  color: #162330;
+  box-shadow: inset 1px 1px 0 rgba(255, 255, 255, 0.5);
+}
+
+.ss-theme-suntile .ss-btn:hover,
+.ss-theme-suntile .ss-btn.is-active {
+  background: #f8d367;
+  border-color: #243647;
+}
+
+.ss-theme-suntile.ss-bar-v .ss-track {
+  background: #3d5a77;
+  border: 1px solid #243647;
+  border-top: none;
+  border-bottom: none;
+}
+
+.ss-theme-suntile.ss-bar-h .ss-track {
+  background: #5c6876;
+  border: 1px solid #2d3844;
+  border-left: none;
+  border-right: none;
+}
+
+.ss-theme-suntile.ss-bar-v .ss-thumb {
+  background: linear-gradient(90deg, #b6d2eb 0%, #86aac9 100%);
+  border: 1px solid #243647;
+  border-radius: 3px;
+  box-shadow: inset 1px 1px 0 rgba(255, 255, 255, 0.45);
+}
+
+.ss-theme-suntile.ss-bar-h .ss-thumb {
+  background: linear-gradient(180deg, #c6d4e3 0%, #93a7bd 100%);
+  border: 1px solid #2d3844;
+  border-radius: 3px;
+  box-shadow: inset 1px 1px 0 rgba(255, 255, 255, 0.55);
+}
+
+.ss-theme-suntile .ss-thumb:hover,
+.ss-theme-suntile .ss-thumb.is-dragging {
+  background: linear-gradient(90deg, #fce08b 0%, #e0a524 100%);
+  border-color: #243647;
+}
+
+.ss-theme-suntile.ss-corner {
+  background: #485360;
+  border-top: 1px solid #2d3844;
+  border-left: 1px solid #2d3844;
+}
+
+.ss-theme-suntile.is-disabled .ss-btn:hover {
+  background: #8da6bf;
+  border-color: #243647;
+}
+
+input:not([type="button"]):not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="range"]),
+textarea,
+[contenteditable="true"] {
   font-family: var(--font-ui);
   -webkit-user-select: text;
   user-select: text;
@@ -1095,8 +1353,6 @@ html[data-theme="dsi-classic"] .system-tray {
   min-height: 0;
   overflow-y: auto;
   padding-right: 4px;
-  scrollbar-width: thin;
-  scrollbar-color: #9ab3cf #f1efe8;
 }
 
 .start-item {
@@ -1162,7 +1418,6 @@ html[data-theme="dsi-classic"] .system-tray {
   gap: 2px;
   min-height: 0;
   overflow-y: auto;
-  scrollbar-width: thin;
 }
 
 html[data-theme="golden-meadow"] .start-menu-right {
@@ -1223,6 +1478,7 @@ html[data-theme="golden-meadow"] .start-menu-right {
    DSi HANDHELD SHELL
    ========================================================================= */
 .dsi-shell {
+  position: relative;
   width: 100%;
   height: 100%;
   align-items: center;
@@ -1409,38 +1665,7 @@ html[data-theme="golden-meadow"] .start-menu-right {
   gap: 10px;
   align-content: start;
   overflow-y: auto;
-  scrollbar-gutter: stable;
   padding: 4px 6px 8px 4px;
-  scrollbar-width: thin;
-  scrollbar-color: #8fa9c4 #e5edf5;
-}
-
-/* Visible retro scrollbars for DSi tile grid & XP Start menu */
-.dsi-tile-grid::-webkit-scrollbar,
-.start-apps-list::-webkit-scrollbar,
-.start-menu-right::-webkit-scrollbar {
-  width: 11px;
-}
-
-.dsi-tile-grid::-webkit-scrollbar-track,
-.start-apps-list::-webkit-scrollbar-track,
-.start-menu-right::-webkit-scrollbar-track {
-  background: rgba(180, 198, 218, 0.35);
-  border-radius: 99px;
-}
-
-.dsi-tile-grid::-webkit-scrollbar-thumb,
-.start-apps-list::-webkit-scrollbar-thumb,
-.start-menu-right::-webkit-scrollbar-thumb {
-  background: linear-gradient(180deg, #b8cce2 0%, #8ea9c7 100%);
-  border: 2px solid rgba(255, 255, 255, 0.72);
-  border-radius: 99px;
-}
-
-.dsi-tile-grid::-webkit-scrollbar-thumb:hover,
-.start-apps-list::-webkit-scrollbar-thumb:hover,
-.start-menu-right::-webkit-scrollbar-thumb:hover {
-  background: linear-gradient(180deg, #f9d15c 0%, #d99b18 100%);
 }
 
 .dsi-tile {
@@ -1688,6 +1913,83 @@ html[data-theme="golden-meadow"] .start-menu-right {
   background: #ffffff;
   overflow-y: auto;
   position: relative;
+}
+
+.explorer-pathbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 6px;
+  margin-bottom: 8px;
+  background: #f1f5fb;
+  border: 1px solid #cdd8e8;
+  border-radius: 5px;
+  font-size: 11px;
+}
+
+.explorer-crumb-root {
+  font-weight: 800;
+  color: #1e4b85;
+}
+
+.explorer-crumb-sep {
+  opacity: 0.55;
+  font-weight: 700;
+}
+
+.explorer-crumb {
+  padding: 1px 6px;
+  border-radius: 3px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #1f2d3d;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.explorer-crumb:hover {
+  background: #dce7f7;
+  border-color: #9ab5d9;
+}
+
+.explorer-crumb.is-cur {
+  background: #ffe9a8;
+  border-color: #c99214;
+  color: #3a2305;
+  cursor: default;
+}
+
+.explorer-move-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  margin-bottom: 8px;
+  background: #fff7db;
+  border: 1px solid #d4a11a;
+  border-radius: 5px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.explorer-folder-btn.is-sub {
+  font-size: 11px;
+  opacity: 0.92;
+}
+
+.explorer-root-add {
+  margin-top: 6px;
+  border-top: 1px dashed #c8d3e2;
+  border-radius: 0 0 4px 4px;
+  font-size: 11px;
+  opacity: 0.85;
+}
+
+.file-tile.is-folder .file-tile-thumb {
+  font-size: 30px;
 }
 
 .explorer-main.drag-over {
@@ -4462,6 +4764,57 @@ html[data-theme="golden-meadow"] .start-menu-right {
   padding: 1px;
 }
 
+.st-layer-badge {
+  position: absolute;
+  left: 1px;
+  top: 1px;
+  font-size: 8px;
+  font-weight: 900;
+  line-height: 1;
+  padding: 1px 3px;
+  border-radius: 3px;
+  color: #ffffff;
+  background: #0f766e;
+  border: 1px solid rgba(0, 0, 0, 0.35);
+}
+
+.st-layer-badge.is-fg {
+  background: #7c3aed;
+}
+
+.st-layer-seg {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 1px 3px;
+  border-radius: 5px;
+  background: rgba(20, 32, 48, 0.25);
+  border: 1px solid rgba(20, 32, 48, 0.35);
+}
+
+.st-zoom-btn {
+  min-width: 44px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  text-align: center;
+}
+
+.st-bg-inp {
+  width: 24px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid #1e2d3d;
+  border-radius: 3px;
+  cursor: pointer;
+  background: transparent;
+}
+
+.st-pill:disabled,
+.st-mini-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
 .st-sel-strip {
   display: flex;
   flex-wrap: wrap;
@@ -4631,47 +4984,10 @@ html[data-theme="golden-meadow"] .start-menu-right {
    ========================================================================= */
 .st-tile-grid {
   overflow-y: scroll !important;
-  scrollbar-width: auto;
-  scrollbar-color: #93b5d4 #3d5a77;
 }
 
 .st-canvas-scroll {
   overflow: scroll !important;
-  scrollbar-width: auto;
-  scrollbar-color: #9db0c4 #556270;
-}
-
-.st-tile-grid::-webkit-scrollbar,
-.st-canvas-scroll::-webkit-scrollbar {
-  width: 16px;
-  height: 16px;
-}
-
-.st-tile-grid::-webkit-scrollbar-track {
-  background: #3d5a77;
-  border-left: 1px solid #243647;
-}
-
-.st-tile-grid::-webkit-scrollbar-thumb {
-  background: linear-gradient(90deg, #b6d2eb 0%, #86aac9 100%);
-  border: 2px solid #243647;
-  border-radius: 6px;
-}
-
-.st-canvas-scroll::-webkit-scrollbar-track {
-  background: #5c6876;
-  border-left: 1px solid #2d3844;
-  border-top: 1px solid #2d3844;
-}
-
-.st-canvas-scroll::-webkit-scrollbar-thumb {
-  background: linear-gradient(180deg, #c6d4e3 0%, #93a7bd 100%);
-  border: 2px solid #2d3844;
-  border-radius: 6px;
-}
-
-.st-canvas-scroll::-webkit-scrollbar-corner {
-  background: #485360;
 }
 
 .st-canvas.is-panning {
@@ -4978,4 +5294,287 @@ body.mode-dsi .gb-top-stage {
   font-weight: 900;
   color: #46515f;
   letter-spacing: 0.5px;
+}
+
+/* =========================================================================
+   BUILT-IN RETRO DIALOG SYSTEM (window.Ultima.UI)
+   ========================================================================= */
+.ultima-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 9500;
+  background: rgba(18, 28, 52, 0.42);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.ultima-dialog-win {
+  width: min(380px, 92vw);
+  background: #f8f4e8;
+  border: 2px solid #0b4db8;
+  border-radius: 8px 8px 6px 6px;
+  box-shadow: 0 14px 36px rgba(10, 20, 48, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.55);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  animation: ultima-dialog-pop 0.14s ease-out;
+}
+
+@keyframes ultima-dialog-pop {
+  from { opacity: 0; transform: scale(0.95) translateY(-6px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+.ultima-dialog-titlebar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px 6px 10px;
+  background: linear-gradient(180deg, #3c8bff 0%, #1c66e0 48%, #0f4db8 100%);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 800;
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.45);
+}
+
+.ultima-dialog-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ultima-dialog-close {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.65);
+  background: linear-gradient(180deg, #ee6c5a 0%, #c83324 100%);
+  color: #ffffff;
+  font-size: 15px;
+  font-weight: 900;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.ultima-dialog-close:hover {
+  filter: brightness(1.08);
+}
+
+.ultima-dialog-body {
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  color: var(--text-main, #2d1b0b);
+}
+
+.ultima-dialog-msg {
+  font-size: 12.5px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.ultima-dialog-input {
+  width: 100%;
+  box-sizing: border-box;
+  font-size: 13px;
+  padding: 7px 9px;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.ultima-dialog-list {
+  max-height: 240px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ultima-dialog-choice {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 6px;
+  border: 1.5px solid #c9ba96;
+  background: #ffffff;
+  color: var(--text-main, #2d1b0b);
+  font-size: 12px;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ultima-dialog-choice:hover,
+.ultima-dialog-choice:focus {
+  background: #fff3c7;
+  border-color: #d98d0b;
+  outline: none;
+}
+
+.ultima-dialog-choice-sub {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--text-muted, #6f5d42);
+}
+
+.ultima-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+  padding-top: 2px;
+}
+
+.ultima-dialog-win.is-wide {
+  width: min(600px, 95vw);
+  max-height: 86vh;
+}
+
+.ultima-dialog-win.is-wide .ultima-dialog-body {
+  padding: 10px 12px;
+  gap: 8px;
+  overflow: hidden;
+}
+
+.ultima-fd-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 0;
+}
+
+.ultima-fd-pathbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px 6px;
+  background: #ede6d4;
+  border: 1px solid var(--panel-border, #c9ba96);
+  border-radius: 5px;
+  font-size: 11px;
+}
+
+.ultima-fd-layout {
+  display: grid;
+  grid-template-columns: 155px 1fr;
+  gap: 8px;
+  height: min(320px, 48vh);
+  min-height: 180px;
+}
+
+.ultima-fd-sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px;
+  overflow-y: auto;
+  background: #f0ead9;
+  border: 1px solid var(--panel-border, #c9ba96);
+  border-radius: 5px;
+}
+
+.ultima-fd-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  align-content: start;
+  gap: 6px;
+  padding: 8px;
+  overflow-y: auto;
+  background: #ffffff;
+  border: 1px solid var(--panel-border, #c9ba96);
+  border-radius: 5px;
+}
+
+.ultima-fd-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 4px;
+  border-radius: 6px;
+  border: 1.5px solid transparent;
+  cursor: pointer;
+  text-align: center;
+}
+
+.ultima-fd-tile:hover {
+  background: #fff6d9;
+  border-color: #e6c66a;
+}
+
+.ultima-fd-tile.selected {
+  background: #ffe89e;
+  border-color: #c9860d;
+}
+
+.ultima-fd-thumb {
+  width: 68px;
+  height: 52px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 26px;
+  background: #f5f2ea;
+  border: 1px solid #dfd6c0;
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.ultima-fd-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.ultima-fd-name {
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1.25;
+  word-break: break-word;
+  max-width: 100%;
+}
+
+.ultima-fd-namerow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ultima-fd-filter-chk {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+@media (max-width: 560px) {
+  .ultima-fd-layout {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto 1fr;
+    height: min(360px, 54vh);
+  }
+  .ultima-fd-sidebar {
+    flex-direction: row;
+    overflow-x: auto;
+    overflow-y: hidden;
+  }
+  .ultima-fd-sidebar .explorer-folder-btn {
+    white-space: nowrap;
+    width: auto;
+  }
 }

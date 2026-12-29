@@ -527,7 +527,7 @@
      VOXDAW UI RENDERER
      ===================================================================== */
   function render(container, args) {
-    var project = createDemoProject();
+    var project = createDefaultProject();
     var activeFileId = (args && args.fileId) || null;
     var activeTrackId = project.tracks[0].id;
     var selectedNoteId = null;
@@ -741,19 +741,31 @@
       class: "ui-btn",
       html: "&#128190; Save .vox",
       onClick: function () {
-        var fname = titleInput.value.trim() || "Untitled.vox";
-        if (!/\.vox$/i.test(fname)) fname += ".vox";
-        titleInput.value = fname;
-        project.title = fname;
-        var existing = activeFileId ? window.Ultima.FS.read(activeFileId) : null;
-        var targetId = (existing && existing.name.toLowerCase() === fname.toLowerCase()) ? activeFileId : null;
-        window.Ultima.FS.writeAsync("Projects", fname, "text", JSON.stringify(project, null, 2), targetId)
-          .then(function (saved) {
-            activeFileId = saved.id;
-            window.Ultima.Sound.save();
-            window.Ultima.OS.toast("Saved " + saved.name + " to Projects/!");
-          })
-          .catch(function (err) { window.Ultima.OS.toast(err.message); });
+        var existingInit = activeFileId ? window.Ultima.FS.read(activeFileId) : null;
+        var defFolder = (existingInit && existingInit.folder) || "Projects";
+        var defName = titleInput.value.trim() || "Untitled.vox";
+        window.Ultima.UI.saveFileDialog({
+          title: "Save VoxDAW Project (.vox)",
+          defaultFolder: defFolder,
+          defaultName: defName,
+          extension: ".vox",
+          okLabel: "Save"
+        }).then(function (res) {
+          if (!res) return;
+          var fname = res.name;
+          if (!/\.vox$/i.test(fname)) fname += ".vox";
+          titleInput.value = fname;
+          project.title = fname;
+          var existing = activeFileId ? window.Ultima.FS.read(activeFileId) : null;
+          var targetId = (existing && existing.folder === res.folder && existing.name.toLowerCase() === fname.toLowerCase()) ? activeFileId : null;
+          window.Ultima.FS.writeAsync(res.folder, fname, "text", JSON.stringify(project, null, 2), targetId)
+            .then(function (saved) {
+              activeFileId = saved.id;
+              window.Ultima.Sound.save();
+              window.Ultima.OS.toast("Saved " + saved.name + " to " + (saved.folder || res.folder) + "/!");
+            })
+            .catch(function (err) { window.Ultima.OS.toast(err.message); });
+        });
       }
     });
 
@@ -846,18 +858,15 @@
         class: "ui-btn",
         text: "Open .vox",
         onClick: function () {
-          var voxFiles = window.Ultima.FS.list("Projects").filter(function (f) {
-            return /\.vox$/i.test(f.name);
+          window.Ultima.UI.openFileDialog({
+            title: "Open VoxDAW Project (.vox)",
+            startFolder: "Projects",
+            filter: function (f) { return /\.vox$/i.test(f.name || ""); },
+            okLabel: "Open"
+          }).then(function (file) {
+            if (!file) return;
+            loadProjectFile(file.id);
           });
-          if (!voxFiles.length) {
-            window.Ultima.OS.toast("No .vox projects saved in Projects/ yet.");
-            return;
-          }
-          var names = voxFiles.map(function (f, i) { return (i + 1) + ". " + f.name; }).join("\n");
-          var pick = window.prompt("Enter project number to open:\n" + names, "1");
-          var idx = parseInt(pick, 10) - 1;
-          if (isNaN(idx) || !voxFiles[idx]) return;
-          loadProjectFile(voxFiles[idx].id);
         }
       }),
       titleInput,

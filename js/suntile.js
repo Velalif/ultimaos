@@ -93,7 +93,7 @@
     }
   }
 
-  function makeStarterTile(id, name, paletteId, w, h, baseIdx, solid, decorFn) {
+  function makeStarterTile(id, name, paletteId, w, h, baseIdx, solid, decorFn, layer) {
     var px = createEmptyPixels(w, h, baseIdx);
     if (typeof decorFn === "function") decorFn(px, w, h);
     return {
@@ -101,8 +101,38 @@
       name: name,
       paletteId: paletteId,
       solid: !!solid,
+      layer: layer || "base",
       pixels: px
     };
+  }
+
+  function ensureMapLayers(map) {
+    if (!map) return map;
+    var n = (map.cols || 20) * (map.rows || 14);
+    if (!Array.isArray(map.cells)) map.cells = new Array(n).fill("");
+    if (!Array.isArray(map.overlayCells)) map.overlayCells = new Array(n).fill("");
+    if (!Array.isArray(map.fgCells)) map.fgCells = new Array(n).fill("");
+    if (!Array.isArray(map.doors)) map.doors = [];
+    while (map.cells.length < n) map.cells.push("");
+    while (map.overlayCells.length < n) map.overlayCells.push("");
+    while (map.fgCells.length < n) map.fgCells.push("");
+    return map;
+  }
+
+  function getMapLayerCells(map, layerName) {
+    ensureMapLayers(map);
+    if (layerName === "overlay") return map.overlayCells;
+    if (layerName === "fg") return map.fgCells;
+    return map.cells;
+  }
+
+  function normalizeProject(proj) {
+    if (!proj) return proj;
+    (proj.tiles || []).forEach(function (t) {
+      if (!t.layer) t.layer = "base";
+    });
+    (proj.maps || []).forEach(ensureMapLayers);
+    return proj;
   }
 
   function createStarterProject() {
@@ -198,6 +228,8 @@
           cols: owCols,
           rows: owRows,
           cells: owCells,
+          overlayCells: new Array(owCols * owRows).fill(""),
+          fgCells: new Array(owCols * owRows).fill(""),
           doors: [
             { id: "d_1", name: "Front Door", set: "Set A", x: 9, y: 8, targetMapId: "m_room", targetX: 5, targetY: 7 },
             { id: "d_2", name: "Side Door", set: "Set B", x: 13, y: 5, targetMapId: "m_room", targetX: 2, targetY: 2 }
@@ -209,6 +241,8 @@
           cols: rmCols,
           rows: rmRows,
           cells: rmCells,
+          overlayCells: new Array(rmCols * rmRows).fill(""),
+          fgCells: new Array(rmCols * rmRows).fill(""),
           doors: [
             { id: "d_3", name: "Front Door", set: "Set A", x: 5, y: 8, targetMapId: "m_overworld", targetX: 9, targetY: 9 }
           ]
@@ -231,11 +265,17 @@
       tileH: th,
       palettes: [{ id: palId, name: "Default", colors: DEFAULT_PALETTE_COLORS.slice() }],
       tiles: [
-        makeStarterTile(uid("t"), "Tile 1", palId, tw, th, 1, false),
-        makeStarterTile(uid("t"), "Wall 1", palId, tw, th, 8, true)
+        makeStarterTile(uid("t"), "Tile 1", palId, tw, th, 1, false, null, "base"),
+        makeStarterTile(uid("t"), "Wall 1", palId, tw, th, 8, true, null, "base")
       ],
       maps: [
-        { id: uid("m"), name: "Map 1", cols: mc, rows: mr, cells: new Array(mc * mr).fill(""), doors: [] }
+        {
+          id: uid("m"), name: "Map 1", cols: mc, rows: mr,
+          cells: new Array(mc * mr).fill(""),
+          overlayCells: new Array(mc * mr).fill(""),
+          fgCells: new Array(mc * mr).fill(""),
+          doors: []
+        }
       ]
     };
   }
@@ -312,6 +352,7 @@
   }
 
   function renderMapToCanvas(map, project) {
+    ensureMapLayers(map);
     var tw = project.tileW || 32;
     var th = project.tileH || 32;
     var cols = map.cols || 20;
@@ -323,17 +364,19 @@
     if (!g) return c;
     g.clearRect(0, 0, c.width, c.height);
     var cache = {};
-    for (var y = 0; y < rows; y++) {
-      for (var x = 0; x < cols; x++) {
-        var tid = map.cells[y * cols + x];
-        if (!tid) continue;
-        if (!cache[tid]) {
-          var t = getTileById(project, tid);
-          cache[tid] = t ? renderTileToCanvas(t, project) : null;
+    [map.cells, map.overlayCells, map.fgCells].forEach(function (layerCells) {
+      for (var y = 0; y < rows; y++) {
+        for (var x = 0; x < cols; x++) {
+          var tid = layerCells[y * cols + x];
+          if (!tid) continue;
+          if (!cache[tid]) {
+            var t = getTileById(project, tid);
+            cache[tid] = t ? renderTileToCanvas(t, project) : null;
+          }
+          if (cache[tid]) g.drawImage(cache[tid], x * tw, y * th);
         }
-        if (cache[tid]) g.drawImage(cache[tid], x * tw, y * th);
       }
-    }
+    });
     return c;
   }
 
@@ -401,25 +444,33 @@
     return out.join("\n");
   }
 
-  // Godot 4.0 - 4.2 (uses TileMap with layer_0/tile_data = PackedInt32Array)
-  function exportGodot42(project, map, sheetFilename) {
-    var tw = project.tileW || 32;
-    var th = project.tileH || 32;
-    var atlas = buildTileAtlasMap(project);
+  // Godot 4.0 - 4.2 (uses TileMap with 3 layers: Base, Overlay, Foreground z_index=10)
+  function packG42Layer(cells, cols, rows, atlas) {
     var tileInts = [];
-    var cols = map.cols || 20;
-    var rows = map.rows || 14;
     for (var y = 0; y < rows; y++) {
       for (var x = 0; x < cols; x++) {
-        var tid = map.cells[y * cols + x];
+        var tid = cells[y * cols + x];
         var a = atlas.byId[tid];
         if (!a) continue;
         var cellPacked = ((y & 0xFFFF) << 16) | (x & 0xFFFF);
-        var srcAtlasX = ((a.ax & 0xFFFF) << 16) | 0; // source_id = 0
-        var atlasYAlt = a.ay & 0xFFFF;               // alt_tile = 0
+        var srcAtlasX = ((a.ax & 0xFFFF) << 16) | 0;
+        var atlasYAlt = a.ay & 0xFFFF;
         tileInts.push(cellPacked | 0, srcAtlasX | 0, atlasYAlt | 0);
       }
     }
+    return tileInts;
+  }
+
+  function exportGodot42(project, map, sheetFilename) {
+    ensureMapLayers(map);
+    var tw = project.tileW || 32;
+    var th = project.tileH || 32;
+    var atlas = buildTileAtlasMap(project);
+    var cols = map.cols || 20;
+    var rows = map.rows || 14;
+    var baseData = packG42Layer(map.cells, cols, rows, atlas);
+    var ovData = packG42Layer(map.overlayCells, cols, rows, atlas);
+    var fgData = packG42Layer(map.fgCells, cols, rows, atlas);
     var hasDoors = (map.doors || []).length > 0;
     var loadSteps = hasDoors ? 4 : 3;
     var lines = [
@@ -440,7 +491,14 @@
     lines.push('[node name="TileMap" type="TileMap" parent="."]');
     lines.push('tile_set = SubResource("TileSet_1")');
     lines.push("format = 2");
-    lines.push("layer_0/tile_data = PackedInt32Array(" + tileInts.join(", ") + ")");
+    lines.push('layer_0/name = "Base"');
+    lines.push("layer_0/tile_data = PackedInt32Array(" + baseData.join(", ") + ")");
+    lines.push('layer_1/name = "Overlay"');
+    lines.push("layer_1/z_index = 1");
+    lines.push("layer_1/tile_data = PackedInt32Array(" + ovData.join(", ") + ")");
+    lines.push('layer_2/name = "Foreground"');
+    lines.push("layer_2/z_index = 10");
+    lines.push("layer_2/tile_data = PackedInt32Array(" + fgData.join(", ") + ")");
     if (hasDoors) {
       lines.push("");
       lines.push(buildDoorsBlockG4(map, project));
@@ -448,31 +506,39 @@
     return lines.join("\n") + "\n";
   }
 
-  // Godot 4.3+ (uses TileMapLayer with tile_map_data = PackedByteArray)
-  function exportGodot43(project, map, sheetFilename) {
-    var tw = project.tileW || 32;
-    var th = project.tileH || 32;
-    var atlas = buildTileAtlasMap(project);
-    var bytes = [0, 0]; // version header uint16 LE = 0
+  // Godot 4.3+ (uses 3 TileMapLayer sibling nodes: Base, Overlay, Foreground z_index=10)
+  function packG43Layer(cells, cols, rows, atlas) {
+    var bytes = [0, 0];
     function pushU16(v) {
       var u = v & 0xFFFF;
       bytes.push(u & 0xFF, (u >> 8) & 0xFF);
     }
-    var cols = map.cols || 20;
-    var rows = map.rows || 14;
     for (var y = 0; y < rows; y++) {
       for (var x = 0; x < cols; x++) {
-        var tid = map.cells[y * cols + x];
+        var tid = cells[y * cols + x];
         var a = atlas.byId[tid];
         if (!a) continue;
         pushU16(x);
         pushU16(y);
-        pushU16(0);    // source_id
-        pushU16(a.ax); // atlas X
-        pushU16(a.ay); // atlas Y
-        pushU16(0);    // alternative tile
+        pushU16(0);
+        pushU16(a.ax);
+        pushU16(a.ay);
+        pushU16(0);
       }
     }
+    return bytes;
+  }
+
+  function exportGodot43(project, map, sheetFilename) {
+    ensureMapLayers(map);
+    var tw = project.tileW || 32;
+    var th = project.tileH || 32;
+    var atlas = buildTileAtlasMap(project);
+    var cols = map.cols || 20;
+    var rows = map.rows || 14;
+    var baseBytes = packG43Layer(map.cells, cols, rows, atlas);
+    var ovBytes = packG43Layer(map.overlayCells, cols, rows, atlas);
+    var fgBytes = packG43Layer(map.fgCells, cols, rows, atlas);
     var hasDoors = (map.doors || []).length > 0;
     var loadSteps = hasDoors ? 4 : 3;
     var lines = [
@@ -490,8 +556,18 @@
     lines.push("");
     lines.push('[node name="' + safeNodeName(map.name) + '" type="Node2D"]');
     lines.push("");
-    lines.push('[node name="TileMapLayer" type="TileMapLayer" parent="."]');
-    lines.push("tile_map_data = PackedByteArray(" + bytes.join(", ") + ")");
+    lines.push('[node name="Base" type="TileMapLayer" parent="."]');
+    lines.push("tile_map_data = PackedByteArray(" + baseBytes.join(", ") + ")");
+    lines.push('tile_set = SubResource("TileSet_1")');
+    lines.push("");
+    lines.push('[node name="Overlay" type="TileMapLayer" parent="."]');
+    lines.push("z_index = 1");
+    lines.push("tile_map_data = PackedByteArray(" + ovBytes.join(", ") + ")");
+    lines.push('tile_set = SubResource("TileSet_1")');
+    lines.push("");
+    lines.push('[node name="Foreground" type="TileMapLayer" parent="."]');
+    lines.push("z_index = 10");
+    lines.push("tile_map_data = PackedByteArray(" + fgBytes.join(", ") + ")");
     lines.push('tile_set = SubResource("TileSet_1")');
     if (hasDoors) {
       lines.push("");
@@ -500,22 +576,30 @@
     return lines.join("\n") + "\n";
   }
 
-  // Godot 3.x (format=2, classic TileMap with PoolIntArray)
-  function exportGodot3(project, map, sheetFilename) {
-    var tw = project.tileW || 32;
-    var th = project.tileH || 32;
-    var atlas = buildTileAtlasMap(project);
+  // Godot 3.x (format=2, 3 TileMap nodes: Base, Overlay, Foreground z_index=10)
+  function packG3Layer(cells, cols, rows, atlas) {
     var tileInts = [];
-    var cols = map.cols || 20;
-    var rows = map.rows || 14;
     for (var y = 0; y < rows; y++) {
       for (var x = 0; x < cols; x++) {
-        var tid = map.cells[y * cols + x];
+        var tid = cells[y * cols + x];
         var a = atlas.byId[tid];
         if (!a) continue;
         tileInts.push(y * 65536 + x, a.index, 0);
       }
     }
+    return tileInts;
+  }
+
+  function exportGodot3(project, map, sheetFilename) {
+    ensureMapLayers(map);
+    var tw = project.tileW || 32;
+    var th = project.tileH || 32;
+    var atlas = buildTileAtlasMap(project);
+    var cols = map.cols || 20;
+    var rows = map.rows || 14;
+    var baseInts = packG3Layer(map.cells, cols, rows, atlas);
+    var ovInts = packG3Layer(map.overlayCells, cols, rows, atlas);
+    var fgInts = packG3Layer(map.fgCells, cols, rows, atlas);
     var lines = [
       "[gd_scene load_steps=3 format=2]",
       "",
@@ -537,11 +621,25 @@
     lines.push("");
     lines.push('[node name="' + safeNodeName(map.name) + '" type="Node2D"]');
     lines.push("");
-    lines.push('[node name="TileMap" type="TileMap" parent="."]');
+    lines.push('[node name="Base" type="TileMap" parent="."]');
     lines.push("tile_set = SubResource( 1 )");
     lines.push("cell_size = Vector2( " + tw + ", " + th + " )");
     lines.push("format = 1");
-    lines.push("tile_data = PoolIntArray( " + tileInts.join(", ") + " )");
+    lines.push("tile_data = PoolIntArray( " + baseInts.join(", ") + " )");
+    lines.push("");
+    lines.push('[node name="Overlay" type="TileMap" parent="."]');
+    lines.push("z_index = 1");
+    lines.push("tile_set = SubResource( 1 )");
+    lines.push("cell_size = Vector2( " + tw + ", " + th + " )");
+    lines.push("format = 1");
+    lines.push("tile_data = PoolIntArray( " + ovInts.join(", ") + " )");
+    lines.push("");
+    lines.push('[node name="Foreground" type="TileMap" parent="."]');
+    lines.push("z_index = 10");
+    lines.push("tile_set = SubResource( 1 )");
+    lines.push("cell_size = Vector2( " + tw + ", " + th + " )");
+    lines.push("format = 1");
+    lines.push("tile_data = PoolIntArray( " + fgInts.join(", ") + " )");
     var doors = map.doors || [];
     if (doors.length) {
       lines.push("");
@@ -572,23 +670,110 @@
 
   /* ---------------- Main UI Render ---------------- */
   function render(container, args) {
-    var project = createStarterProject();
+    var project = createBlankProject("Untitled.suntile", 32, 32, 20, 14);
     var activeFileId = (args && args.fileId) || null;
     var activeMapId = project.maps[0].id;
     var activeTileId = project.tiles[0].id;
-    var topTab = "tiles";       // "tiles" | "doors"
-    var editMode = "map";       // "map" | "tile"
-    var mapTool = "stamp";      // "stamp" | "erase" | "fill" | "door" | "pan"
-    var tileTool = "pencil";    // "pencil" | "erase" | "fill" | "pick" | "pan"
-    var activeColorIdx = 1;     // palette slot 1..N (0 = transparent)
+    var activeMapLayer = "base"; // "base" | "overlay" | "fg"
+    var topTab = "tiles";        // "tiles" | "doors"
+    var editMode = "map";        // "map" | "tile"
+    var mapTool = "stamp";       // "stamp" | "erase" | "fill" | "pick" | "select" | "paste" | "door" | "pan"
+    var tileTool = "pencil";     // "pencil" | "erase" | "fill" | "pick" | "select" | "paste" | "pan"
+    var activeColorIdx = 1;      // palette slot 1..N (0 = transparent)
     var deleteColorMode = false;
     var tiledPreview = false;
     var selectedDoorId = null;
     var showGrid = true;
-    var mapZoom = 1;            // multiplied by base tile display size
-    var tileZoom = 8;           // px per pixel in Tile Edit Mode
+    var mapZoom = 1;             // unlimited multiplicative zoom (resettable to 100%)
+    var tileZoomMul = 1;         // unlimited multiplicative zoom in Tile Edit Mode
+    var tileZoom = 8;            // computed px per pixel in Tile Edit Mode
+    var mapBgColor = "#8a95a2";
+    var tileBgChecker = true;
+    var tileBgColor = "#2d3748";
     var painting = false;
     var panDrag = null;
+    var doorDrag = null;
+    var selectDrag = null;
+    var mapSelection = null;     // { x0, y0, x1, y1 }
+    var mapClipboard = null;     // { w, h, data: [] }
+    var mapFloating = null;      // { x, y, w, h, data: [] } — SunPaint-style movable paste!
+    var tileSelection = null;    // { x0, y0, x1, y1 }
+    var tileClipboard = null;    // { w, h, data: [] }
+    var tileFloating = null;     // { x, y, w, h, data: [] } — SunPaint-style movable paste!
+    var floatDrag = null;        // { mode: "map"|"tile", ox, oy, startX, startY }
+    var hoverCell = null;        // { x, y }
+    var activeFolder = "Projects";
+    var undoStack = [];
+    var redoStack = [];
+    var paintUndoPushed = false;
+
+    function snapshotState() {
+      return JSON.stringify({
+        project: project,
+        activeMapId: activeMapId,
+        activeTileId: activeTileId,
+        selectedDoorId: selectedDoorId
+      });
+    }
+
+    function updateUndoRedoBtns() {
+      if (btnUndo) btnUndo.disabled = undoStack.length === 0;
+      if (btnRedo) btnRedo.disabled = redoStack.length === 0;
+    }
+
+    function pushUndo() {
+      undoStack.push(snapshotState());
+      if (undoStack.length > 40) undoStack.shift();
+      redoStack = [];
+      updateUndoRedoBtns();
+    }
+
+    function applySnapshot(str) {
+      var st = JSON.parse(str);
+      project = normalizeProject(st.project);
+      activeMapId = st.activeMapId && getMapById(project, st.activeMapId) ? st.activeMapId : project.maps[0].id;
+      activeTileId = st.activeTileId && getTileById(project, st.activeTileId) ? st.activeTileId : (project.tiles[0] && project.tiles[0].id);
+      selectedDoorId = st.selectedDoorId || null;
+      refreshAll();
+      updateUndoRedoBtns();
+    }
+
+    function undo() {
+      if (!undoStack.length) return;
+      redoStack.push(snapshotState());
+      applySnapshot(undoStack.pop());
+      window.Ultima.Sound.click();
+    }
+
+    function redo() {
+      if (!redoStack.length) return;
+      undoStack.push(snapshotState());
+      applySnapshot(redoStack.pop());
+      window.Ultima.Sound.click();
+    }
+
+    function centerCanvasScroll() {
+      requestAnimationFrame(function () {
+        if (!canvasScroll) return;
+        canvasScroll.scrollLeft = Math.max(0, Math.round((canvasScroll.scrollWidth - canvasScroll.clientWidth) / 2));
+        canvasScroll.scrollTop = Math.max(0, Math.round((canvasScroll.scrollHeight - canvasScroll.clientHeight) / 2));
+        if (window.SunScroll && window.SunScroll.refresh) window.SunScroll.refresh();
+      });
+    }
+
+    function normRect(sel) {
+      if (!sel) return null;
+      return {
+        x0: Math.min(sel.x0, sel.x1),
+        y0: Math.min(sel.y0, sel.y1),
+        x1: Math.max(sel.x0, sel.x1),
+        y1: Math.max(sel.y0, sel.y1)
+      };
+    }
+
+    function fmtZoomPct(z) {
+      return z < 0.1 ? (Math.round(z * 1000) / 10) + "%" : Math.round(z * 100) + "%";
+    }
 
     var EXTRA_PAL_COLORS = ["#ff6b6b", "#ffa94d", "#ffd43b", "#74c0fc", "#b197fc", "#f783ac", "#63e6be", "#ffffff", "#212529"];
 
@@ -617,25 +802,156 @@
       return Promise.resolve("Documents");
     }
 
-    function saveProject(forceSaveAs) {
-      var fname = project.name || "Untitled.suntile";
-      if (forceSaveAs) {
-        var inp = window.prompt("Save SunTile project as (inside UltimaOS/Projects/):", fname);
-        if (!inp) return;
-        fname = inp.trim();
+    function commitFloating() {
+      if (mapFloating) {
+        var m = curMap();
+        if (m) {
+          ensureMapLayers(m);
+          var arr = getMapLayerCells(m, activeMapLayer);
+          pushUndo();
+          for (var py0 = 0; py0 < mapFloating.h; py0++) {
+            for (var px0 = 0; px0 < mapFloating.w; px0++) {
+              var dxp = mapFloating.x + px0, dyp = mapFloating.y + py0;
+              if (dxp >= 0 && dyp >= 0 && dxp < m.cols && dyp < m.rows) {
+                var val = mapFloating.data[py0 * mapFloating.w + px0];
+                if (val) arr[dyp * m.cols + dxp] = val;
+              }
+            }
+          }
+        }
+        mapFloating = null;
+        refreshBottomToolbar();
+        renderBottomCanvas();
+        return true;
       }
+      if (tileFloating) {
+        var t = curTile();
+        if (t) {
+          var tw = project.tileW, th = project.tileH;
+          pushUndo();
+          for (var cy0 = 0; cy0 < tileFloating.h; cy0++) {
+            for (var cx0 = 0; cx0 < tileFloating.w; cx0++) {
+              var dxp2 = tileFloating.x + cx0, dyp2 = tileFloating.y + cy0;
+              if (dxp2 >= 0 && dyp2 >= 0 && dxp2 < tw && dyp2 < th) {
+                var cval = tileFloating.data[cy0 * tileFloating.w + cx0] || 0;
+                if (cval > 0) t.pixels[dyp2 * tw + dxp2] = cval;
+              }
+            }
+          }
+        }
+        tileFloating = null;
+        refreshTopPane();
+        refreshBottomToolbar();
+        renderBottomCanvas();
+        return true;
+      }
+      return false;
+    }
+
+    function cancelFloating() {
+      if (!mapFloating && !tileFloating) return false;
+      mapFloating = null;
+      tileFloating = null;
+      floatDrag = null;
+      refreshBottomToolbar();
+      renderBottomCanvas();
+      return true;
+    }
+
+    function copyActiveSelection() {
+      if (editMode === "map") {
+        var r = normRect(mapSelection);
+        if (!r) return false;
+        var m = curMap();
+        var arr = getMapLayerCells(m, activeMapLayer);
+        var w = r.x1 - r.x0 + 1, h = r.y1 - r.y0 + 1;
+        var data = [];
+        for (var y = 0; y < h; y++) {
+          for (var x = 0; x < w; x++) data.push(arr[(r.y0 + y) * m.cols + (r.x0 + x)] || "");
+        }
+        mapClipboard = { w: w, h: h, data: data };
+        refreshBottomToolbar();
+        window.Ultima.OS.toast("Copied " + w + "×" + h + " tiles — click Paste to move & place!");
+        return true;
+      } else {
+        var tr = normRect(tileSelection);
+        if (!tr) return false;
+        var t = curTile();
+        var tw = project.tileW;
+        var tw2 = tr.x1 - tr.x0 + 1, th2 = tr.y1 - tr.y0 + 1;
+        var tdata = [];
+        for (var ty = 0; ty < th2; ty++) {
+          for (var tx = 0; tx < tw2; tx++) tdata.push(t.pixels[(tr.y0 + ty) * tw + (tr.x0 + tx)] || 0);
+        }
+        tileClipboard = { w: tw2, h: th2, data: tdata };
+        refreshBottomToolbar();
+        window.Ultima.OS.toast("Copied " + tw2 + "×" + th2 + " pixels — click Paste to move & place!");
+        return true;
+      }
+    }
+
+    function startFloatingPaste() {
+      commitFloating();
+      if (editMode === "map") {
+        if (!mapClipboard) return false;
+        var r = normRect(mapSelection);
+        var m = curMap();
+        var sx = r ? r.x0 : Math.max(0, Math.floor((m.cols - mapClipboard.w) / 2));
+        var sy = r ? r.y0 : Math.max(0, Math.floor((m.rows - mapClipboard.h) / 2));
+        mapFloating = { x: sx, y: sy, w: mapClipboard.w, h: mapClipboard.h, data: mapClipboard.data.slice() };
+        mapTool = "select";
+        refreshBottomToolbar();
+        renderBottomCanvas();
+        window.Ultima.OS.toast("Drag to move pasted tiles, then click Apply (or click outside)!");
+        return true;
+      } else {
+        if (!tileClipboard) return false;
+        var tr = normRect(tileSelection);
+        var sx2 = tr ? tr.x0 : 0;
+        var sy2 = tr ? tr.y0 : 0;
+        tileFloating = { x: sx2, y: sy2, w: tileClipboard.w, h: tileClipboard.h, data: tileClipboard.data.slice() };
+        tileTool = "select";
+        deleteColorMode = false;
+        refreshBottomToolbar();
+        renderBottomCanvas();
+        window.Ultima.OS.toast("Drag to move pasted pixels, then click Apply (or click outside)!");
+        return true;
+      }
+    }
+
+    function commitSave(fname, forceSaveAs, targetFolder) {
       if (!/\.suntile$/i.test(fname)) fname += ".suntile";
+      var destFolder = targetFolder || activeFolder || "Projects";
       project.name = fname;
       var existing = activeFileId ? window.Ultima.FS.read(activeFileId) : null;
-      var targetId = (!forceSaveAs && existing && existing.name.toLowerCase() === fname.toLowerCase()) ? activeFileId : null;
-      window.Ultima.FS.writeAsync("Projects", fname, "text", JSON.stringify(project, null, 2), targetId)
+      var targetId = (!forceSaveAs && existing && existing.folder === destFolder && existing.name.toLowerCase() === fname.toLowerCase()) ? activeFileId : null;
+      window.Ultima.FS.writeAsync(destFolder, fname, "text", JSON.stringify(project, null, 2), targetId)
         .then(function (saved) {
           activeFileId = saved.id;
+          activeFolder = saved.folder || destFolder;
           window.Ultima.Sound.save();
-          window.Ultima.OS.toast("Saved " + saved.name + " to Projects/!");
+          window.Ultima.OS.toast("Saved " + saved.name + " to " + activeFolder + "/!");
           updateStatus();
         })
         .catch(function (err) { window.Ultima.OS.toast(err.message); });
+    }
+
+    function saveProject(forceSaveAs) {
+      var fname = project.name || "Untitled.suntile";
+      if (forceSaveAs) {
+        window.Ultima.UI.saveFileDialog({
+          title: "Save SunTile Project (.suntile)",
+          defaultFolder: activeFolder,
+          defaultName: fname,
+          extension: ".suntile",
+          okLabel: "Save"
+        }).then(function (res) {
+          if (!res) return;
+          commitSave(res.name, true, res.folder);
+        });
+        return;
+      }
+      commitSave(fname, false, activeFolder);
     }
 
     function loadProjectJSON(str, fileId) {
@@ -644,11 +960,16 @@
         if (!parsed || !Array.isArray(parsed.tiles) || !Array.isArray(parsed.maps) || !parsed.maps.length) {
           throw new Error("Invalid .suntile file.");
         }
-        project = parsed;
+        project = normalizeProject(parsed);
         activeFileId = fileId || null;
         activeMapId = project.maps[0].id;
         activeTileId = project.tiles[0] ? project.tiles[0].id : null;
+        undoStack = [];
+        redoStack = [];
+        mapSelection = null;
+        tileSelection = null;
         refreshAll();
+        updateUndoRedoBtns();
         window.Ultima.Sound.save();
         window.Ultima.OS.toast("Loaded " + project.name + " (" + project.tileW + "×" + project.tileH + " tiles)!");
       } catch (err) {
@@ -738,6 +1059,17 @@
 
     addMenuItem("New Project...", function () { showNewProjectBar(); });
     addMenuItem("Open...", function () { showOpenBar(); });
+    addMenuItem("Load Demo Map", function () {
+      pushUndo();
+      project = createStarterProject();
+      activeFileId = null;
+      activeMapId = project.maps[0].id;
+      activeTileId = project.tiles[0].id;
+      mapSelection = null;
+      tileSelection = null;
+      refreshAll();
+      window.Ultima.OS.toast("Loaded Meadow Village demo map!");
+    });
     addMenuItem("Save", function () { saveProject(false); });
     addMenuItem("Save As...", function () { saveProject(true); });
     dropdown.appendChild(el("div", { class: "st-dd-sep" }));
@@ -828,29 +1160,16 @@
 
     function showOpenBar() {
       newBar.classList.add("hidden");
-      openBar.innerHTML = "";
-      openBar.appendChild(el("button", {
-        type: "button", class: "ui-btn ui-btn-primary", text: "From Computer (.suntile)",
-        onClick: function () { openFileInp.click(); }
-      }));
-      var saved = (window.Ultima.FS.list("Projects") || []).filter(function (f) { return /\.suntile$/i.test(f.name); });
-      if (saved.length) {
-        saved.forEach(function (sf) {
-          openBar.appendChild(el("button", {
-            type: "button", class: "ui-btn", text: sf.name,
-            onClick: function () {
-              window.Ultima.FS.readAsync(sf.id).then(function (full) {
-                if (full && full.content) loadProjectJSON(full.content, full.id);
-                openBar.classList.add("hidden");
-              });
-            }
-          }));
-        });
-      } else {
-        openBar.appendChild(el("span", { text: "No saved .suntile files in Projects/ yet.", style: "font-size:11px;opacity:0.8;" }));
-      }
-      openBar.appendChild(el("button", { type: "button", class: "ui-btn", style: "margin-left:auto;", text: "Close", onClick: function () { openBar.classList.add("hidden"); } }));
-      openBar.classList.remove("hidden");
+      window.Ultima.UI.openFileDialog({
+        title: "Open SunTile Project (.suntile)",
+        startFolder: activeFolder,
+        filter: function (f) { return /\.suntile$/i.test(f.name || ""); },
+        okLabel: "Open"
+      }).then(function (full) {
+        if (!full || !full.content) return;
+        activeFolder = full.folder || activeFolder;
+        loadProjectJSON(full.content, full.id);
+      });
     }
 
     /* ---------------- Top Pane Header & Content ---------------- */
@@ -876,27 +1195,80 @@
       onChange: function () { activeMapId = mapSelect.value; refreshAll(); }
     });
     var btnAddMap = el("button", {
-      type: "button", class: "st-pill", text: "+Map", title: "Add a new map",
+      type: "button", class: "st-pill", text: "+Map", title: "Add a new blank map",
       onClick: function () {
-        var name = window.prompt("New map name:", "Map " + (project.maps.length + 1));
-        if (!name || !name.trim()) return;
+        window.Ultima.UI.prompt("New map name:", "Map " + (project.maps.length + 1), {
+          title: "New Map",
+          okLabel: "Create"
+        }).then(function (name) {
+          if (!name || !name.trim()) return;
+          pushUndo();
+          var m = curMap();
+          var n = (m.cols || 20) * (m.rows || 14);
+          var nm = {
+            id: uid("m"), name: name.trim(), cols: m.cols || 20, rows: m.rows || 14,
+            cells: new Array(n).fill(""),
+            overlayCells: new Array(n).fill(""),
+            fgCells: new Array(n).fill(""),
+            doors: []
+          };
+          project.maps.push(nm);
+          activeMapId = nm.id;
+          mapSelection = null;
+          refreshAll();
+          window.Ultima.Sound.save();
+        });
+      }
+    });
+    var btnDupMap = el("button", {
+      type: "button", class: "st-pill", text: "Dup Map", title: "Duplicate current map (all 3 layers & doors)",
+      onClick: function () {
         var m = curMap();
-        var nm = { id: uid("m"), name: name.trim(), cols: m.cols || 20, rows: m.rows || 14, cells: new Array((m.cols || 20) * (m.rows || 14)).fill(""), doors: [] };
+        if (!m) return;
+        ensureMapLayers(m);
+        pushUndo();
+        var copyDoors = (m.doors || []).map(function (d) {
+          return Object.assign({}, d, { id: uid("d") });
+        });
+        var nm = {
+          id: uid("m"),
+          name: m.name + " Copy",
+          cols: m.cols,
+          rows: m.rows,
+          cells: m.cells.slice(),
+          overlayCells: m.overlayCells.slice(),
+          fgCells: m.fgCells.slice(),
+          doors: copyDoors
+        };
         project.maps.push(nm);
         activeMapId = nm.id;
+        mapSelection = null;
         refreshAll();
         window.Ultima.Sound.save();
+        window.Ultima.OS.toast("Duplicated map as " + nm.name + "!");
       }
+    });
+    var btnUndo = el("button", {
+      type: "button", class: "st-pill", text: "Undo", title: "Undo (Ctrl+Z)",
+      disabled: "disabled",
+      onClick: undo
+    });
+    var btnRedo = el("button", {
+      type: "button", class: "st-pill", text: "Redo", title: "Redo (Ctrl+Y)",
+      disabled: "disabled",
+      onClick: redo
     });
     var btnNewTile = el("button", {
       type: "button", class: "st-pill st-pill-accent", text: "+New",
       title: "Create a new blank tile & switch to Tile Edit Mode",
       onClick: function () {
+        pushUndo();
         var t = {
           id: uid("t"),
           name: "Tile " + (project.tiles.length + 1),
           paletteId: (project.palettes[0] && project.palettes[0].id) || "pal_meadow",
           solid: false,
+          layer: activeMapLayer || "base",
           pixels: createEmptyPixels(project.tileW, project.tileH, 0)
         };
         project.tiles.push(t);
@@ -916,7 +1288,10 @@
         btnTabDoors,
         mapSelect,
         btnAddMap,
+        btnDupMap,
         el("div", { style: "flex:1;" }),
+        btnUndo,
+        btnRedo,
         btnNewTile
       ]),
       newBar,
@@ -942,13 +1317,17 @@
         project.tiles.forEach(function (t) {
           var tc = renderTileToCanvas(t, project);
           tc.className = "st-tile-thumb-canvas";
+          var tLayer = t.layer || "base";
           var card = el("button", {
             type: "button",
             class: "st-tile-card" + (t.id === activeTileId ? " active" : ""),
-            title: t.name + (t.solid ? " (Solid/Wall)" : ""),
+            title: t.name + (tLayer === "overlay" ? " [Overlay]" : tLayer === "fg" ? " [Foreground]" : "") + (t.solid ? " (Solid/Wall)" : ""),
             onClick: function () {
               activeTileId = t.id;
-              if (editMode === "map") mapTool = "stamp";
+              activeMapLayer = tLayer;
+              if (editMode === "map" && (mapTool === "erase" || mapTool === "pick" || mapTool === "select" || mapTool === "paste")) {
+                mapTool = "stamp";
+              }
               refreshTopPane();
               refreshBottomToolbar();
               renderBottomCanvas();
@@ -956,6 +1335,7 @@
             }
           }, [
             tc,
+            tLayer === "overlay" ? el("span", { class: "st-layer-badge", text: "O" }) : (tLayer === "fg" ? el("span", { class: "st-layer-badge is-fg", text: "FG" }) : null),
             t.solid ? el("span", { class: "st-solid-badge", text: "🧱" }) : null
           ]);
           grid.appendChild(card);
@@ -966,15 +1346,33 @@
         if (sel) {
           var tNameInp = el("input", {
             class: "st-mini-input", type: "text", value: sel.name,
-            onChange: function () { sel.name = tNameInp.value.trim() || sel.name; refreshTopPane(); }
+            onChange: function () { pushUndo(); sel.name = tNameInp.value.trim() || sel.name; refreshTopPane(); }
           });
+          var tLayerSel = el("select", {
+            class: "st-mini-select",
+            title: "Tile layer: Base (ground), Overlay (on top of base), or Foreground (player walks behind!)",
+            onChange: function () {
+              pushUndo();
+              sel.layer = tLayerSel.value;
+              activeMapLayer = sel.layer;
+              refreshTopPane();
+              refreshBottomToolbar();
+              renderBottomCanvas();
+            }
+          }, [
+            el("option", { value: "base", text: "Base", selected: (sel.layer || "base") === "base" ? "selected" : null }),
+            el("option", { value: "overlay", text: "Overlay", selected: sel.layer === "overlay" ? "selected" : null }),
+            el("option", { value: "fg", text: "Foreground", selected: sel.layer === "fg" ? "selected" : null })
+          ]);
           var solidChk = el("input", {
             type: "checkbox", checked: sel.solid ? "checked" : null,
-            onChange: function () { sel.solid = !!solidChk.checked; refreshTopPane(); refreshBottomToolbar(); }
+            onChange: function () { pushUndo(); sel.solid = !!solidChk.checked; refreshTopPane(); refreshBottomToolbar(); }
           });
           topBody.appendChild(el("div", { class: "st-sel-strip" }, [
             el("span", { text: "Tile:", style: "font-weight:800;" }),
             tNameInp,
+            el("span", { text: "Layer:", style: "font-weight:700;" }),
+            tLayerSel,
             el("label", { class: "st-inline-chk" }, [solidChk, el("span", { text: "Solid/Wall" })]),
             el("button", {
               type: "button", class: "st-mini-btn", text: "Edit Art",
@@ -983,7 +1381,8 @@
             el("button", {
               type: "button", class: "st-mini-btn", text: "Dup",
               onClick: function () {
-                var dup = { id: uid("t"), name: sel.name + " Copy", paletteId: sel.paletteId, solid: sel.solid, pixels: sel.pixels.slice() };
+                pushUndo();
+                var dup = { id: uid("t"), name: sel.name + " Copy", paletteId: sel.paletteId, solid: sel.solid, layer: sel.layer || "base", pixels: sel.pixels.slice() };
                 project.tiles.push(dup);
                 activeTileId = dup.id;
                 refreshTopPane();
@@ -994,10 +1393,14 @@
               type: "button", class: "st-mini-btn st-btn-del", text: "Del",
               onClick: function () {
                 if (project.tiles.length <= 1) { window.Ultima.OS.toast("Need at least 1 tile!"); return; }
+                pushUndo();
                 var rmId = sel.id;
                 project.tiles = project.tiles.filter(function (x) { return x.id !== rmId; });
                 project.maps.forEach(function (m) {
-                  for (var i = 0; i < m.cells.length; i++) if (m.cells[i] === rmId) m.cells[i] = "";
+                  ensureMapLayers(m);
+                  [m.cells, m.overlayCells, m.fgCells].forEach(function (arr) {
+                    for (var i = 0; i < arr.length; i++) if (arr[i] === rmId) arr[i] = "";
+                  });
                 });
                 activeTileId = project.tiles[0].id;
                 refreshAll();
@@ -1109,6 +1512,7 @@
                 type: "button", class: "st-mini-btn st-btn-del", text: "×",
                 onClick: function (e) {
                   e.stopPropagation();
+                  pushUndo();
                   m.doors = m.doors.filter(function (x) { return x.id !== d.id; });
                   if (selectedDoorId === d.id) selectedDoorId = null;
                   refreshTopPane();
@@ -1128,6 +1532,7 @@
       type: "button", class: "st-pill st-pill-mode", text: "Map Edit Mode",
       title: "Toggle between Map Edit Mode and Tile Edit Mode",
       onClick: function () {
+        commitFloating();
         editMode = editMode === "map" ? "tile" : "map";
         refreshBottomPane();
         window.Ultima.Sound.click();
@@ -1150,25 +1555,101 @@
       canvas.classList.toggle("is-panning", isPan);
 
       if (editMode === "map") {
-        [["stamp", "Stamp"], ["erase", "Erase"], ["fill", "Fill"], ["door", "Door"], ["pan", "Pan"]].forEach(function (def) {
+        // Active map layer switcher (Base / Overlay / Foreground)
+        var layerSeg = el("div", { class: "st-layer-seg" });
+        [["base", "Base"], ["overlay", "Overlay"], ["fg", "FG"]].forEach(function (ld) {
+          layerSeg.appendChild(el("button", {
+            type: "button",
+            class: "st-mini-btn" + (activeMapLayer === ld[0] ? " active" : ""),
+            text: ld[1],
+            title: ld[0] === "fg" ? "Foreground layer (player walks behind!)" : ld[0] === "overlay" ? "Overlay layer (drawn on top of Base)" : "Base ground layer",
+            onClick: function () { activeMapLayer = ld[0]; refreshBottomToolbar(); renderBottomCanvas(); }
+          }));
+        });
+        bottomToolbar.appendChild(layerSeg);
+
+        [["stamp", "Stamp"], ["erase", "Erase"], ["fill", "Fill"], ["pick", "Pick"], ["select", "Select"], ["door", "Door"], ["pan", "Pan"]].forEach(function (def) {
           bottomToolbar.appendChild(el("button", {
             type: "button",
             class: "st-mini-btn" + (mapTool === def[0] ? " active" : ""),
             text: def[1],
-            onClick: function () { mapTool = def[0]; refreshBottomToolbar(); }
+            title: def[0] === "pick" ? "TilePicker — click any tile on the map to sample it" : def[0] === "door" ? "Click to place a Door, or click & drag a Door to move it!" : def[1],
+            onClick: function () { mapTool = def[0]; refreshBottomToolbar(); renderBottomCanvas(); }
           }));
         });
+
+        bottomToolbar.appendChild(el("button", {
+          type: "button", class: "st-mini-btn", text: "Copy",
+          disabled: !mapSelection ? "disabled" : null,
+          title: "Copy selected tiles on active layer (Ctrl+C)",
+          onClick: copyActiveSelection
+        }));
+        bottomToolbar.appendChild(el("button", {
+          type: "button", class: "st-mini-btn", text: "Paste",
+          disabled: !mapClipboard ? "disabled" : null,
+          title: "Paste copied tiles as a movable selection (Ctrl+V)",
+          onClick: startFloatingPaste
+        }));
+        bottomToolbar.appendChild(el("button", {
+          type: "button", class: "st-mini-btn" + (mapTool === "paste" ? " active" : ""), text: "Stamp Clip",
+          disabled: !mapClipboard ? "disabled" : null,
+          title: "Multi-stamp mode: click repeatedly on the map to stamp copied tiles",
+          onClick: function () { commitFloating(); mapTool = mapTool === "paste" ? "stamp" : "paste"; refreshBottomToolbar(); renderBottomCanvas(); }
+        }));
+        if (mapFloating) {
+          bottomToolbar.appendChild(el("button", {
+            type: "button", class: "st-mini-btn active", text: "✓ Apply",
+            title: "Place floating selection onto the map (Enter)",
+            onClick: commitFloating
+          }));
+          bottomToolbar.appendChild(el("button", {
+            type: "button", class: "st-mini-btn st-btn-del", text: "✕ Cancel",
+            title: "Discard floating selection (Esc)",
+            onClick: cancelFloating
+          }));
+        }
+        bottomToolbar.appendChild(el("button", {
+          type: "button", class: "st-mini-btn st-btn-del", text: "Del Sel",
+          disabled: !mapSelection ? "disabled" : null,
+          title: "Erase selected tiles on active layer",
+          onClick: function () {
+            var r = normRect(mapSelection);
+            if (!r) return;
+            pushUndo();
+            var m = curMap();
+            var arr = getMapLayerCells(m, activeMapLayer);
+            for (var y = r.y0; y <= r.y1; y++) {
+              for (var x = r.x0; x <= r.x1; x++) arr[y * m.cols + x] = "";
+            }
+            renderBottomCanvas();
+          }
+        }));
+
         bottomToolbar.appendChild(el("button", {
           type: "button", class: "st-mini-btn" + (showGrid ? " active" : ""), text: "# Grid",
           onClick: function () { showGrid = !showGrid; refreshBottomToolbar(); renderBottomCanvas(); }
         }));
+
+        var mapBgInp = el("input", {
+          type: "color", class: "st-bg-inp", value: mapBgColor,
+          title: "Preview background color behind empty map cells",
+          onInput: function () { mapBgColor = mapBgInp.value; renderBottomCanvas(); }
+        });
+        bottomToolbar.appendChild(el("span", { text: "BG:", style: "font-size:10px;font-weight:800;" }));
+        bottomToolbar.appendChild(mapBgInp);
+
         bottomToolbar.appendChild(el("button", {
           type: "button", class: "st-mini-btn", text: "−",
-          onClick: function () { mapZoom = Math.max(0.5, Math.round((mapZoom - 0.25) * 100) / 100); renderBottomCanvas(); }
+          onClick: function () { mapZoom = Math.max(0.1, Math.round((mapZoom / 1.25) * 10000) / 10000); refreshBottomToolbar(); renderBottomCanvas(); }
+        }));
+        bottomToolbar.appendChild(el("button", {
+          type: "button", class: "st-mini-btn st-zoom-btn", text: fmtZoomPct(mapZoom),
+          title: "Click to reset zoom to 100% and center map",
+          onClick: function () { mapZoom = 1; refreshBottomToolbar(); renderBottomCanvas(); centerCanvasScroll(); }
         }));
         bottomToolbar.appendChild(el("button", {
           type: "button", class: "st-mini-btn", text: "+",
-          onClick: function () { mapZoom = Math.min(3, Math.round((mapZoom + 0.25) * 100) / 100); renderBottomCanvas(); }
+          onClick: function () { mapZoom = Math.round(mapZoom * 1.25 * 10000) / 10000; refreshBottomToolbar(); renderBottomCanvas(); }
         }));
 
         var m = curMap();
@@ -1181,32 +1662,88 @@
         bottomToolbar.appendChild(el("button", {
           type: "button", class: "st-mini-btn", text: "Resize",
           onClick: function () {
+            pushUndo();
+            ensureMapLayers(m);
             var nc = clamp(Math.round(Number(colInp.value) || m.cols), 2, 128);
             var nr = clamp(Math.round(Number(rowInp.value) || m.rows), 2, 128);
-            var next = new Array(nc * nr).fill("");
-            for (var y = 0; y < Math.min(nr, m.rows); y++) {
-              for (var x = 0; x < Math.min(nc, m.cols); x++) {
-                next[y * nc + x] = m.cells[y * m.cols + x];
+            function resizeArr(src) {
+              var next = new Array(nc * nr).fill("");
+              for (var y = 0; y < Math.min(nr, m.rows); y++) {
+                for (var x = 0; x < Math.min(nc, m.cols); x++) {
+                  next[y * nc + x] = src[y * m.cols + x];
+                }
               }
+              return next;
             }
-            m.cols = nc; m.rows = nr; m.cells = next;
+            m.cells = resizeArr(m.cells);
+            m.overlayCells = resizeArr(m.overlayCells);
+            m.fgCells = resizeArr(m.fgCells);
+            m.cols = nc; m.rows = nr;
             m.doors = m.doors.filter(function (d) { return d.x < nc && d.y < nr; });
+            mapSelection = null;
             renderBottomCanvas();
             updateStatus();
           }
         }));
       } else {
-        // Tile Edit Mode toolbar + LIVE editable palette swatches!
+        // Tile Edit Mode toolbar + Select/Copy/Paste + Unlimited Zoom + Preview BG + LIVE editable palette swatches!
         var t = curTile();
         var pal = getPalette(project, t.paletteId);
-        [["pencil", "Pen"], ["erase", "Erase"], ["fill", "Fill"], ["pick", "Pick"], ["pan", "Pan"]].forEach(function (def) {
+        [["pencil", "Pen"], ["erase", "Erase"], ["fill", "Fill"], ["pick", "Pick"], ["select", "Select"], ["pan", "Pan"]].forEach(function (def) {
           bottomToolbar.appendChild(el("button", {
             type: "button",
             class: "st-mini-btn" + (tileTool === def[0] ? " active" : ""),
             text: def[1],
-            onClick: function () { tileTool = def[0]; deleteColorMode = false; refreshBottomToolbar(); }
+            title: def[0] === "pick" ? "Color Picker — click any pixel on the tile to sample its color" : def[1],
+            onClick: function () { tileTool = def[0]; deleteColorMode = false; refreshBottomToolbar(); renderBottomCanvas(); }
           }));
         });
+        bottomToolbar.appendChild(el("button", {
+          type: "button", class: "st-mini-btn", text: "Copy",
+          disabled: !tileSelection ? "disabled" : null,
+          title: "Copy selected pixels (Ctrl+C)",
+          onClick: copyActiveSelection
+        }));
+        bottomToolbar.appendChild(el("button", {
+          type: "button", class: "st-mini-btn", text: "Paste",
+          disabled: !tileClipboard ? "disabled" : null,
+          title: "Paste copied pixels as a movable selection (Ctrl+V)",
+          onClick: startFloatingPaste
+        }));
+        bottomToolbar.appendChild(el("button", {
+          type: "button", class: "st-mini-btn" + (tileTool === "paste" ? " active" : ""), text: "Stamp Clip",
+          disabled: !tileClipboard ? "disabled" : null,
+          title: "Multi-stamp mode: click repeatedly to stamp copied pixels",
+          onClick: function () { commitFloating(); tileTool = tileTool === "paste" ? "pencil" : "paste"; deleteColorMode = false; refreshBottomToolbar(); renderBottomCanvas(); }
+        }));
+        if (tileFloating) {
+          bottomToolbar.appendChild(el("button", {
+            type: "button", class: "st-mini-btn active", text: "✓ Apply",
+            title: "Apply floating pixels onto this tile (Enter)",
+            onClick: commitFloating
+          }));
+          bottomToolbar.appendChild(el("button", {
+            type: "button", class: "st-mini-btn st-btn-del", text: "✕ Cancel",
+            title: "Discard floating pixels (Esc)",
+            onClick: cancelFloating
+          }));
+        }
+        bottomToolbar.appendChild(el("button", {
+          type: "button", class: "st-mini-btn st-btn-del", text: "Del Sel",
+          disabled: !tileSelection ? "disabled" : null,
+          title: "Clear selected pixels to transparent",
+          onClick: function () {
+            var r = normRect(tileSelection);
+            if (!r) return;
+            pushUndo();
+            var tw = project.tileW;
+            for (var y = r.y0; y <= r.y1; y++) {
+              for (var x = r.x0; x <= r.x1; x++) t.pixels[y * tw + x] = 0;
+            }
+            refreshTopPane();
+            renderBottomCanvas();
+          }
+        }));
         bottomToolbar.appendChild(el("button", {
           type: "button",
           class: "st-mini-btn" + (tiledPreview ? " active" : ""),
@@ -1217,6 +1754,7 @@
         bottomToolbar.appendChild(el("button", {
           type: "button", class: "st-mini-btn", text: "Flip H",
           onClick: function () {
+            pushUndo();
             var tw = project.tileW, th = project.tileH, next = t.pixels.slice();
             for (var y = 0; y < th; y++) {
               for (var x = 0; x < tw; x++) next[y * tw + x] = t.pixels[y * tw + (tw - 1 - x)];
@@ -1227,12 +1765,36 @@
         }));
         bottomToolbar.appendChild(el("button", {
           type: "button", class: "st-mini-btn", text: "Clear",
-          onClick: function () { t.pixels = createEmptyPixels(project.tileW, project.tileH, 0); refreshTopPane(); renderBottomCanvas(); }
+          onClick: function () { pushUndo(); t.pixels = createEmptyPixels(project.tileW, project.tileH, 0); refreshTopPane(); renderBottomCanvas(); }
         }));
         bottomToolbar.appendChild(el("button", {
           type: "button", class: "st-mini-btn" + (showGrid ? " active" : ""), text: "#",
           title: "Toggle pixel grid",
           onClick: function () { showGrid = !showGrid; refreshBottomToolbar(); renderBottomCanvas(); }
+        }));
+        bottomToolbar.appendChild(el("button", {
+          type: "button", class: "st-mini-btn" + (tileBgChecker ? " active" : ""), text: "Chk",
+          title: "Toggle checkerboard transparency background",
+          onClick: function () { tileBgChecker = !tileBgChecker; refreshBottomToolbar(); renderBottomCanvas(); }
+        }));
+        var tileBgInp = el("input", {
+          type: "color", class: "st-bg-inp", value: tileBgColor,
+          title: "Solid preview background color (for transparent pixels)",
+          onInput: function () { tileBgColor = tileBgInp.value; tileBgChecker = false; refreshBottomToolbar(); renderBottomCanvas(); }
+        });
+        bottomToolbar.appendChild(tileBgInp);
+        bottomToolbar.appendChild(el("button", {
+          type: "button", class: "st-mini-btn", text: "−",
+          onClick: function () { tileZoomMul = Math.max(0.15, Math.round((tileZoomMul / 1.25) * 10000) / 10000); refreshBottomToolbar(); renderBottomCanvas(); }
+        }));
+        bottomToolbar.appendChild(el("button", {
+          type: "button", class: "st-mini-btn st-zoom-btn", text: fmtZoomPct(tileZoomMul),
+          title: "Click to reset tile zoom to 100% and center",
+          onClick: function () { tileZoomMul = 1; refreshBottomToolbar(); renderBottomCanvas(); centerCanvasScroll(); }
+        }));
+        bottomToolbar.appendChild(el("button", {
+          type: "button", class: "st-mini-btn", text: "+",
+          onClick: function () { tileZoomMul = Math.round(tileZoomMul * 1.25 * 10000) / 10000; refreshBottomToolbar(); renderBottomCanvas(); }
         }));
         var palSel = el("select", {
           class: "st-mini-select",
@@ -1249,13 +1811,18 @@
           type: "button", class: "st-mini-btn", text: "+Pal",
           title: "Create a new customizable palette",
           onClick: function () {
-            var name = window.prompt("New palette name:", "Palette " + (project.palettes.length + 1));
-            if (!name || !name.trim()) return;
-            var np = { id: uid("pal"), name: name.trim(), colors: pal.colors.slice() };
-            project.palettes.push(np);
-            t.paletteId = np.id;
-            refreshBottomToolbar(); refreshTopPane(); renderBottomCanvas();
-            window.Ultima.Sound.save();
+            window.Ultima.UI.prompt("New palette name:", "Palette " + (project.palettes.length + 1), {
+              title: "New Palette",
+              okLabel: "Create"
+            }).then(function (name) {
+              if (!name || !name.trim()) return;
+              var np = { id: uid("pal"), name: name.trim(), colors: pal.colors.slice() };
+              pushUndo();
+              project.palettes.push(np);
+              t.paletteId = np.id;
+              refreshBottomToolbar(); refreshTopPane(); renderBottomCanvas();
+              window.Ultima.Sound.save();
+            });
           }
         }));
 
@@ -1292,6 +1859,7 @@
                 if (deleteColorMode) {
                   if (isZero) { window.Ultima.OS.toast("Slot 0 (Transparent) can't be deleted."); return; }
                   if (pal.colors.length <= 2) { window.Ultima.OS.toast("Need at least 1 color in the palette!"); return; }
+                  pushUndo();
                   pal.colors.splice(slotIdx, 1);
                   // Remap pixel indices on every tile using this palette!
                   project.tiles.forEach(function (tl) {
@@ -1326,6 +1894,7 @@
           onClick: function () {
             deleteColorMode = false;
             var nextCol = EXTRA_PAL_COLORS[pal.colors.length % EXTRA_PAL_COLORS.length];
+            pushUndo();
             pal.colors.push(nextCol);
             activeColorIdx = pal.colors.length - 1;
             if (tileTool === "erase" || tileTool === "pan") tileTool = "pencil";
@@ -1351,7 +1920,8 @@
     function renderBottomCanvas() {
       if (editMode === "map") {
         var m = curMap();
-        var cellPx = Math.max(12, Math.round(28 * mapZoom));
+        ensureMapLayers(m);
+        var cellPx = Math.max(4, Math.round(28 * mapZoom));
         var cw = m.cols * cellPx;
         var ch = m.rows * cellPx;
         canvas.width = cw;
@@ -1359,24 +1929,82 @@
         canvas.style.width = cw + "px";
         canvas.style.height = ch + "px";
         cCtx.imageSmoothingEnabled = false;
-        cCtx.fillStyle = "#8a95a2";
+        cCtx.fillStyle = mapBgColor || "#8a95a2";
         cCtx.fillRect(0, 0, cw, ch);
 
         var tileCache = {};
-        for (var y = 0; y < m.rows; y++) {
-          for (var x = 0; x < m.cols; x++) {
-            var tid = m.cells[y * m.cols + x];
-            if (!tid) continue;
-            if (!tileCache[tid]) {
-              var t = getTileById(project, tid);
-              tileCache[tid] = t ? renderTileToCanvas(t, project) : null;
-            }
-            if (tileCache[tid]) {
-              cCtx.drawImage(tileCache[tid], x * cellPx, y * cellPx, cellPx, cellPx);
+        function drawMapLayer(layerCells, alpha) {
+          cCtx.save();
+          if (alpha != null && alpha < 1) cCtx.globalAlpha = alpha;
+          for (var y = 0; y < m.rows; y++) {
+            for (var x = 0; x < m.cols; x++) {
+              var tid = layerCells[y * m.cols + x];
+              if (!tid) continue;
+              if (!tileCache[tid]) {
+                var tt = getTileById(project, tid);
+                tileCache[tid] = tt ? renderTileToCanvas(tt, project) : null;
+              }
+              if (tileCache[tid]) {
+                cCtx.drawImage(tileCache[tid], x * cellPx, y * cellPx, cellPx, cellPx);
+              }
             }
           }
+          cCtx.restore();
         }
-        if (showGrid) {
+        drawMapLayer(m.cells, 1);
+        drawMapLayer(m.overlayCells, 1);
+        drawMapLayer(m.fgCells, activeMapLayer === "fg" ? 1 : 0.88);
+
+        // Floating movable pasted selection (Map mode)
+        if (mapFloating) {
+          cCtx.save();
+          for (var fpy = 0; fpy < mapFloating.h; fpy++) {
+            for (var fpx = 0; fpx < mapFloating.w; fpx++) {
+              var ftid = mapFloating.data[fpy * mapFloating.w + fpx];
+              if (!ftid) continue;
+              if (!tileCache[ftid]) {
+                var ft = getTileById(project, ftid);
+                tileCache[ftid] = ft ? renderTileToCanvas(ft, project) : null;
+              }
+              var fdx = mapFloating.x + fpx, fdy = mapFloating.y + fpy;
+              if (fdx >= 0 && fdy >= 0 && fdx < m.cols && fdy < m.rows && tileCache[ftid]) {
+                cCtx.drawImage(tileCache[ftid], fdx * cellPx, fdy * cellPx, cellPx, cellPx);
+              }
+            }
+          }
+          cCtx.strokeStyle = "#ffe066";
+          cCtx.lineWidth = 2.5;
+          cCtx.setLineDash([5, 3]);
+          cCtx.strokeRect(mapFloating.x * cellPx + 1, mapFloating.y * cellPx + 1, mapFloating.w * cellPx - 2, mapFloating.h * cellPx - 2);
+          cCtx.restore();
+        }
+
+        // Live multi-stamp ghost preview
+        if (mapTool === "paste" && mapClipboard && hoverCell) {
+          cCtx.save();
+          cCtx.globalAlpha = 0.6;
+          for (var py0 = 0; py0 < mapClipboard.h; py0++) {
+            for (var px0 = 0; px0 < mapClipboard.w; px0++) {
+              var ptid = mapClipboard.data[py0 * mapClipboard.w + px0];
+              if (!ptid) continue;
+              if (!tileCache[ptid]) {
+                var pt = getTileById(project, ptid);
+                tileCache[ptid] = pt ? renderTileToCanvas(pt, project) : null;
+              }
+              var dxp = hoverCell.x + px0, dyp = hoverCell.y + py0;
+              if (dxp >= 0 && dyp >= 0 && dxp < m.cols && dyp < m.rows && tileCache[ptid]) {
+                cCtx.drawImage(tileCache[ptid], dxp * cellPx, dyp * cellPx, cellPx, cellPx);
+              }
+            }
+          }
+          cCtx.strokeStyle = "#38bdf8";
+          cCtx.lineWidth = 2;
+          cCtx.setLineDash([4, 3]);
+          cCtx.strokeRect(hoverCell.x * cellPx, hoverCell.y * cellPx, mapClipboard.w * cellPx, mapClipboard.h * cellPx);
+          cCtx.restore();
+        }
+
+        if (showGrid && cellPx >= 8) {
           cCtx.strokeStyle = "rgba(25, 36, 52, 0.35)";
           cCtx.lineWidth = 1;
           cCtx.beginPath();
@@ -1390,6 +2018,20 @@
           }
           cCtx.stroke();
         }
+
+        // Map selection marquee
+        if (mapSelection) {
+          var mr = normRect(mapSelection);
+          cCtx.save();
+          cCtx.fillStyle = "rgba(56, 189, 248, 0.22)";
+          cCtx.strokeStyle = "#38bdf8";
+          cCtx.lineWidth = 2;
+          cCtx.setLineDash([5, 3]);
+          cCtx.fillRect(mr.x0 * cellPx, mr.y0 * cellPx, (mr.x1 - mr.x0 + 1) * cellPx, (mr.y1 - mr.y0 + 1) * cellPx);
+          cCtx.strokeRect(mr.x0 * cellPx + 1, mr.y0 * cellPx + 1, (mr.x1 - mr.x0 + 1) * cellPx - 2, (mr.y1 - mr.y0 + 1) * cellPx - 2);
+          cCtx.restore();
+        }
+
         // Door markers (selected door gets bright cyan + gold highlight + label!)
         (m.doors || []).forEach(function (d) {
           var isSel = d.id === selectedDoorId;
@@ -1428,11 +2070,12 @@
         var tw = project.tileW || 32;
         var th = project.tileH || 32;
         var reps = tiledPreview ? 3 : 1;
-        tileZoom = tiledPreview
+        var baseTz = tiledPreview
           ? (tw <= 16 ? 7 : (tw <= 32 ? 4 : 2))
           : (tw <= 16 ? 14 : (tw <= 32 ? 8 : 4));
-        var wPx = tw * tileZoom * reps;
-        var hPx = th * tileZoom * reps;
+        tileZoom = Math.max(1, baseTz * tileZoomMul);
+        var wPx = Math.round(tw * tileZoom * reps);
+        var hPx = Math.round(th * tileZoom * reps);
         canvas.width = wPx;
         canvas.height = hPx;
         canvas.style.width = wPx + "px";
@@ -1440,12 +2083,17 @@
         var pal = getPalette(project, t.paletteId);
 
         var single = renderTileToCanvas(t, project);
-        for (var ry = 0; ry < th * reps; ry++) {
-          for (var rx = 0; rx < tw * reps; rx++) {
-            var even = (rx + ry) % 2 === 0;
-            cCtx.fillStyle = even ? "#e6e9ef" : "#cfd5df";
-            cCtx.fillRect(rx * tileZoom, ry * tileZoom, tileZoom, tileZoom);
+        if (tileBgChecker) {
+          for (var ry = 0; ry < th * reps; ry++) {
+            for (var rx = 0; rx < tw * reps; rx++) {
+              var even = (rx + ry) % 2 === 0;
+              cCtx.fillStyle = even ? "#e6e9ef" : "#cfd5df";
+              cCtx.fillRect(rx * tileZoom, ry * tileZoom, Math.ceil(tileZoom), Math.ceil(tileZoom));
+            }
           }
+        } else {
+          cCtx.fillStyle = tileBgColor || "#2d3748";
+          cCtx.fillRect(0, 0, wPx, hPx);
         }
         cCtx.imageSmoothingEnabled = false;
         for (var ty = 0; ty < reps; ty++) {
@@ -1453,6 +2101,54 @@
             cCtx.drawImage(single, tx * tw * tileZoom, ty * th * tileZoom, tw * tileZoom, th * tileZoom);
           }
         }
+
+        // Floating movable pasted pixels (Tile mode)
+        if (tileFloating) {
+          cCtx.save();
+          for (var fcy = 0; fcy < tileFloating.h; fcy++) {
+            for (var fcx = 0; fcx < tileFloating.w; fcx++) {
+              var fci = tileFloating.data[fcy * tileFloating.w + fcx] || 0;
+              if (fci <= 0) continue;
+              var fcol = pal.colors[fci];
+              if (!fcol || fcol === "#00000000" || fcol === "transparent") continue;
+              var fpxp = tileFloating.x + fcx, fpyp = tileFloating.y + fcy;
+              if (fpxp >= 0 && fpyp >= 0 && fpxp < tw && fpyp < th) {
+                cCtx.fillStyle = fcol;
+                cCtx.fillRect(fpxp * tileZoom, fpyp * tileZoom, Math.ceil(tileZoom), Math.ceil(tileZoom));
+              }
+            }
+          }
+          cCtx.strokeStyle = "#ffe066";
+          cCtx.lineWidth = 2.5;
+          cCtx.setLineDash([4, 3]);
+          cCtx.strokeRect(tileFloating.x * tileZoom + 1, tileFloating.y * tileZoom + 1, tileFloating.w * tileZoom - 2, tileFloating.h * tileZoom - 2);
+          cCtx.restore();
+        }
+
+        // Tile multi-stamp ghost preview
+        if (tileTool === "paste" && tileClipboard && hoverCell) {
+          cCtx.save();
+          cCtx.globalAlpha = 0.65;
+          for (var cy0 = 0; cy0 < tileClipboard.h; cy0++) {
+            for (var cx0 = 0; cx0 < tileClipboard.w; cx0++) {
+              var ci = tileClipboard.data[cy0 * tileClipboard.w + cx0] || 0;
+              if (ci <= 0) continue;
+              var col = pal.colors[ci];
+              if (!col || col === "#00000000" || col === "transparent") continue;
+              var pxp = hoverCell.x + cx0, pyp = hoverCell.y + cy0;
+              if (pxp >= 0 && pyp >= 0 && pxp < tw && pyp < th) {
+                cCtx.fillStyle = col;
+                cCtx.fillRect(pxp * tileZoom, pyp * tileZoom, Math.ceil(tileZoom), Math.ceil(tileZoom));
+              }
+            }
+          }
+          cCtx.strokeStyle = "#38bdf8";
+          cCtx.lineWidth = 2;
+          cCtx.setLineDash([4, 3]);
+          cCtx.strokeRect(hoverCell.x * tileZoom, hoverCell.y * tileZoom, tileClipboard.w * tileZoom, tileClipboard.h * tileZoom);
+          cCtx.restore();
+        }
+
         if (showGrid && tileZoom >= 4) {
           cCtx.strokeStyle = "rgba(35, 45, 60, 0.22)";
           cCtx.lineWidth = 1;
@@ -1465,8 +2161,18 @@
           }
           cCtx.stroke();
         }
+        if (tileSelection) {
+          var tr = normRect(tileSelection);
+          cCtx.save();
+          cCtx.fillStyle = "rgba(56, 189, 248, 0.22)";
+          cCtx.strokeStyle = "#38bdf8";
+          cCtx.lineWidth = 2;
+          cCtx.setLineDash([4, 3]);
+          cCtx.fillRect(tr.x0 * tileZoom, tr.y0 * tileZoom, (tr.x1 - tr.x0 + 1) * tileZoom, (tr.y1 - tr.y0 + 1) * tileZoom);
+          cCtx.strokeRect(tr.x0 * tileZoom + 1, tr.y0 * tileZoom + 1, (tr.x1 - tr.x0 + 1) * tileZoom - 2, (tr.y1 - tr.y0 + 1) * tileZoom - 2);
+          cCtx.restore();
+        }
         if (tiledPreview) {
-          // Subtle tile seam lines + gold outline around center tile
           cCtx.save();
           cCtx.strokeStyle = "rgba(30, 41, 59, 0.45)";
           cCtx.lineWidth = 1.5;
@@ -1480,7 +2186,6 @@
           cCtx.strokeRect(tw * tileZoom + 1, th * tileZoom + 1, tw * tileZoom - 2, th * tileZoom - 2);
           cCtx.restore();
         }
-        void pal;
       }
       updateStatus();
     }
@@ -1501,71 +2206,147 @@
       return true;
     }
 
-    function applyCanvasPointer(e, isDown) {
+    function canvasCellFromEvent(e) {
       var rect = canvas.getBoundingClientRect();
       var nx = (e.clientX - rect.left) / (rect.width || 1);
       var ny = (e.clientY - rect.top) / (rect.height || 1);
+      if (editMode === "map") {
+        var m = curMap();
+        return {
+          x: clamp(Math.floor(nx * m.cols), 0, m.cols - 1),
+          y: clamp(Math.floor(ny * m.rows), 0, m.rows - 1),
+          inside: nx >= 0 && nx <= 1 && ny >= 0 && ny <= 1
+        };
+      }
+      var tw = project.tileW, th = project.tileH;
+      var reps = tiledPreview ? 3 : 1;
+      return {
+        x: ((Math.floor(nx * tw * reps) % tw) + tw) % tw,
+        y: ((Math.floor(ny * th * reps) % th) + th) % th,
+        inside: nx >= 0 && nx <= 1 && ny >= 0 && ny <= 1
+      };
+    }
+
+    function applyCanvasPointer(e, isDown) {
+      var cell = canvasCellFromEvent(e);
+      if (!cell.inside) return;
 
       if (editMode === "map") {
         var m = curMap();
-        var gx = Math.floor(nx * m.cols);
-        var gy = Math.floor(ny * m.rows);
-        if (gx < 0 || gy < 0 || gx >= m.cols || gy >= m.rows) return;
-        if (mapTool === "door") {
+        ensureMapLayers(m);
+        var gx = cell.x, gy = cell.y;
+        var layerArr = getMapLayerCells(m, activeMapLayer);
+
+        if (mapTool === "pick") {
           if (!isDown) return;
-          var existing = m.doors.find(function (d) { return d.x === gx && d.y === gy; });
-          if (existing) {
-            selectedDoorId = existing.id;
-          } else {
-            var other = project.maps.find(function (mm) { return mm.id !== m.id; }) || m;
-            var newDoor = {
-              id: uid("d"),
-              name: "Door " + (m.doors.length + 1),
-              set: "Set " + String.fromCharCode(65 + (m.doors.length % 26)),
-              x: gx, y: gy, targetMapId: other.id, targetX: 0, targetY: 0
-            };
-            m.doors.push(newDoor);
-            selectedDoorId = newDoor.id;
-            window.Ultima.Sound.save();
+          var sampled = layerArr[gy * m.cols + gx] || m.fgCells[gy * m.cols + gx] || m.overlayCells[gy * m.cols + gx] || m.cells[gy * m.cols + gx] || "";
+          if (!sampled) {
+            window.Ultima.OS.toast("Empty cell — click a placed tile to sample it.");
+            return;
           }
-          topTab = "doors";
-          refreshTopPane();
+          var pickedTile = getTileById(project, sampled);
+          if (pickedTile) {
+            activeTileId = pickedTile.id;
+            activeMapLayer = pickedTile.layer || activeMapLayer;
+            mapTool = "stamp";
+            refreshTopPane();
+            refreshBottomToolbar();
+            renderBottomCanvas();
+            window.Ultima.OS.toast("Picked tile: " + pickedTile.name + "!");
+          }
+          return;
+        }
+
+        if (mapTool === "paste" && mapClipboard) {
+          if (!isDown) return;
+          pushUndo();
+          for (var py0 = 0; py0 < mapClipboard.h; py0++) {
+            for (var px0 = 0; px0 < mapClipboard.w; px0++) {
+              var dxp = gx + px0, dyp = gy + py0;
+              if (dxp >= 0 && dyp >= 0 && dxp < m.cols && dyp < m.rows) {
+                var val = mapClipboard.data[py0 * mapClipboard.w + px0];
+                if (val) layerArr[dyp * m.cols + dxp] = val;
+              }
+            }
+          }
           renderBottomCanvas();
           return;
         }
+
         if (mapTool === "stamp") {
-          m.cells[gy * m.cols + gx] = activeTileId || "";
+          var nextId = activeTileId || "";
+          if (layerArr[gy * m.cols + gx] !== nextId) {
+            if (!paintUndoPushed) { pushUndo(); paintUndoPushed = true; }
+            layerArr[gy * m.cols + gx] = nextId;
+            renderBottomCanvas();
+          }
         } else if (mapTool === "erase") {
-          m.cells[gy * m.cols + gx] = "";
+          if (layerArr[gy * m.cols + gx] !== "") {
+            if (!paintUndoPushed) { pushUndo(); paintUndoPushed = true; }
+            layerArr[gy * m.cols + gx] = "";
+            renderBottomCanvas();
+          }
         } else if (mapTool === "fill" && isDown) {
-          floodFillArray(m.cells, m.cols, m.rows, gx, gy, activeTileId || "");
+          pushUndo();
+          floodFillArray(layerArr, m.cols, m.rows, gx, gy, activeTileId || "");
+          renderBottomCanvas();
         }
-        renderBottomCanvas();
       } else {
         var t = curTile();
         var tw = project.tileW, th = project.tileH;
-        var reps = tiledPreview ? 3 : 1;
-        var px = ((Math.floor(nx * tw * reps) % tw) + tw) % tw;
-        var py = ((Math.floor(ny * th * reps) % th) + th) % th;
+        var px = cell.x, py = cell.y;
         if (tileTool === "pick") {
           if (!isDown) return;
-          var sampled = t.pixels[py * tw + px] || 0;
-          activeColorIdx = sampled;
-          tileTool = sampled === 0 ? "erase" : "pencil";
+          var sampledC = t.pixels[py * tw + px] || 0;
+          activeColorIdx = sampledC;
+          tileTool = sampledC === 0 ? "erase" : "pencil";
           refreshBottomToolbar();
           return;
         }
-        if (tileTool === "pencil") {
-          t.pixels[py * tw + px] = activeColorIdx;
-        } else if (tileTool === "erase") {
-          t.pixels[py * tw + px] = 0;
-        } else if (tileTool === "fill" && isDown) {
-          floodFillArray(t.pixels, tw, th, px, py, activeColorIdx);
+        if (tileTool === "paste" && tileClipboard) {
+          if (!isDown) return;
+          pushUndo();
+          for (var cy0 = 0; cy0 < tileClipboard.h; cy0++) {
+            for (var cx0 = 0; cx0 < tileClipboard.w; cx0++) {
+              var dxp2 = px + cx0, dyp2 = py + cy0;
+              if (dxp2 >= 0 && dyp2 >= 0 && dxp2 < tw && dyp2 < th) {
+                var cval = tileClipboard.data[cy0 * tileClipboard.w + cx0] || 0;
+                if (cval > 0) t.pixels[dyp2 * tw + dxp2] = cval;
+              }
+            }
+          }
+          renderBottomCanvas();
+          refreshTopPane();
+          return;
         }
-        renderBottomCanvas();
-        refreshTopPane();
+        if (tileTool === "pencil") {
+          if (t.pixels[py * tw + px] !== activeColorIdx) {
+            if (!paintUndoPushed) { pushUndo(); paintUndoPushed = true; }
+            t.pixels[py * tw + px] = activeColorIdx;
+            renderBottomCanvas();
+            refreshTopPane();
+          }
+        } else if (tileTool === "erase") {
+          if (t.pixels[py * tw + px] !== 0) {
+            if (!paintUndoPushed) { pushUndo(); paintUndoPushed = true; }
+            t.pixels[py * tw + px] = 0;
+            renderBottomCanvas();
+            refreshTopPane();
+          }
+        } else if (tileTool === "fill" && isDown) {
+          pushUndo();
+          floodFillArray(t.pixels, tw, th, px, py, activeColorIdx);
+          renderBottomCanvas();
+          refreshTopPane();
+        }
       }
     }
+
+    // Block iPadOS WebKit text selection & magnifier loupe on SunTile canvas
+    canvas.addEventListener("touchstart", function (e) { e.preventDefault(); }, { passive: false });
+    canvas.addEventListener("touchmove", function (e) { e.preventDefault(); }, { passive: false });
+    canvas.addEventListener("selectstart", function (e) { e.preventDefault(); });
+    canvas.addEventListener("contextmenu", function (e) { e.preventDefault(); });
 
     canvas.addEventListener("pointerdown", function (e) {
       e.preventDefault();
@@ -1575,22 +2356,155 @@
         try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
         return;
       }
+
+      var cell = canvasCellFromEvent(e);
+
+      // Drag floating selection if active (SunPaint-style copy/paste!)
+      if (editMode === "map" && mapFloating && cell.inside) {
+        if (cell.x >= mapFloating.x && cell.x < mapFloating.x + mapFloating.w &&
+            cell.y >= mapFloating.y && cell.y < mapFloating.y + mapFloating.h) {
+          floatDrag = { mode: "map", ox: mapFloating.x, oy: mapFloating.y, startX: cell.x, startY: cell.y };
+          try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+          return;
+        }
+        commitFloating();
+      } else if (editMode === "tile" && tileFloating && cell.inside) {
+        if (cell.x >= tileFloating.x && cell.x < tileFloating.x + tileFloating.w &&
+            cell.y >= tileFloating.y && cell.y < tileFloating.y + tileFloating.h) {
+          floatDrag = { mode: "tile", ox: tileFloating.x, oy: tileFloating.y, startX: cell.x, startY: cell.y };
+          try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+          return;
+        }
+        commitFloating();
+      }
+
+      if (editMode === "map" && cell.inside) {
+        var m = curMap();
+        var existingDoor = (m.doors || []).find(function (d) { return d.x === cell.x && d.y === cell.y; });
+        var allowDoorDrag = (mapTool === "door") || (topTab === "doors" && existingDoor && mapTool !== "select" && mapTool !== "paste" && mapTool !== "pick");
+        if (allowDoorDrag) {
+          if (existingDoor) {
+            selectedDoorId = existingDoor.id;
+            doorDrag = { door: existingDoor, moved: false };
+          } else {
+            pushUndo();
+            var other = project.maps.find(function (mm) { return mm.id !== m.id; }) || m;
+            var newDoor = {
+              id: uid("d"),
+              name: "Door " + (m.doors.length + 1),
+              set: "Set " + String.fromCharCode(65 + (m.doors.length % 26)),
+              x: cell.x, y: cell.y, targetMapId: other.id, targetX: 0, targetY: 0
+            };
+            m.doors.push(newDoor);
+            selectedDoorId = newDoor.id;
+            doorDrag = { door: newDoor, moved: true };
+            window.Ultima.Sound.save();
+          }
+          topTab = "doors";
+          refreshTopPane();
+          renderBottomCanvas();
+          try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+          return;
+        }
+      }
+
+      if ((editMode === "map" && mapTool === "select") || (editMode === "tile" && tileTool === "select")) {
+        if (cell.inside) {
+          selectDrag = { mode: editMode, x0: cell.x, y0: cell.y };
+          if (editMode === "map") mapSelection = { x0: cell.x, y0: cell.y, x1: cell.x, y1: cell.y };
+          else tileSelection = { x0: cell.x, y0: cell.y, x1: cell.x, y1: cell.y };
+          refreshBottomToolbar();
+          renderBottomCanvas();
+          try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+        }
+        return;
+      }
+
       painting = true;
+      paintUndoPushed = false;
       try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
       applyCanvasPointer(e, true);
     });
+
     canvas.addEventListener("pointermove", function (e) {
       if (panDrag) {
         canvasScroll.scrollLeft = panDrag.sl - (e.clientX - panDrag.startX);
         canvasScroll.scrollTop = panDrag.st - (e.clientY - panDrag.startY);
         return;
       }
+      var cell = canvasCellFromEvent(e);
+      if (floatDrag && cell.inside) {
+        if (floatDrag.mode === "map" && mapFloating) {
+          mapFloating.x = floatDrag.ox + (cell.x - floatDrag.startX);
+          mapFloating.y = floatDrag.oy + (cell.y - floatDrag.startY);
+          renderBottomCanvas();
+        } else if (floatDrag.mode === "tile" && tileFloating) {
+          tileFloating.x = floatDrag.ox + (cell.x - floatDrag.startX);
+          tileFloating.y = floatDrag.oy + (cell.y - floatDrag.startY);
+          renderBottomCanvas();
+        }
+        return;
+      }
+      if (doorDrag) {
+        var m = curMap();
+        if (cell.inside && (cell.x !== doorDrag.door.x || cell.y !== doorDrag.door.y)) {
+          var occupied = (m.doors || []).some(function (od) { return od.id !== doorDrag.door.id && od.x === cell.x && od.y === cell.y; });
+          if (!occupied) {
+            if (!doorDrag.moved) { pushUndo(); doorDrag.moved = true; }
+            doorDrag.door.x = cell.x;
+            doorDrag.door.y = cell.y;
+            refreshTopPane();
+            renderBottomCanvas();
+          }
+        }
+        return;
+      }
+      if (selectDrag) {
+        if (selectDrag.mode === "map") mapSelection = { x0: selectDrag.x0, y0: selectDrag.y0, x1: cell.x, y1: cell.y };
+        else tileSelection = { x0: selectDrag.x0, y0: selectDrag.y0, x1: cell.x, y1: cell.y };
+        renderBottomCanvas();
+        return;
+      }
+      if ((editMode === "map" && mapTool === "paste" && mapClipboard) || (editMode === "tile" && tileTool === "paste" && tileClipboard)) {
+        hoverCell = cell.inside ? { x: cell.x, y: cell.y } : null;
+        renderBottomCanvas();
+        return;
+      }
       if (!painting) return;
       applyCanvasPointer(e, false);
     });
-    function endPaint() { painting = false; panDrag = null; }
+
+    canvas.addEventListener("pointerleave", function () {
+      if (hoverCell) { hoverCell = null; renderBottomCanvas(); }
+    });
+
+    function endPaint() {
+      painting = false;
+      paintUndoPushed = false;
+      panDrag = null;
+      doorDrag = null;
+      selectDrag = null;
+      floatDrag = null;
+    }
     canvas.addEventListener("pointerup", endPaint);
     canvas.addEventListener("pointercancel", endPaint);
+
+    // Ctrl + Wheel unlimited zoom on SunTile canvas viewport
+    canvasScroll.addEventListener("wheel", function (e) {
+      if (!e.ctrlKey && !e.metaKey) return;
+      e.preventDefault();
+      if (editMode === "map") {
+        mapZoom = e.deltaY < 0
+          ? Math.round(mapZoom * 1.18 * 10000) / 10000
+          : Math.max(0.1, Math.round((mapZoom / 1.18) * 10000) / 10000);
+      } else {
+        tileZoomMul = e.deltaY < 0
+          ? Math.round(tileZoomMul * 1.18 * 10000) / 10000
+          : Math.max(0.15, Math.round((tileZoomMul / 1.18) * 10000) / 10000);
+      }
+      refreshBottomToolbar();
+      renderBottomCanvas();
+    }, { passive: false });
 
     function refreshBottomPane() {
       refreshBottomToolbar();
@@ -1614,7 +2528,19 @@
     function onDocClick(e) {
       if (!e.target.closest(".st-menu-wrap")) closeMenus();
     }
+    function onKeyDown(e) {
+      var tag = (e.target && e.target.tagName) || "";
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      if (!container.isConnected || !container.offsetParent) return;
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") { e.preventDefault(); undo(); }
+      else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "y") { e.preventDefault(); redo(); }
+      else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "c") { if (copyActiveSelection()) e.preventDefault(); }
+      else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "v") { if (startFloatingPaste()) e.preventDefault(); }
+      else if (e.key === "Enter" && (mapFloating || tileFloating)) { e.preventDefault(); commitFloating(); }
+      else if (e.key === "Escape" && (mapFloating || tileFloating)) { e.preventDefault(); cancelFloating(); }
+    }
     document.addEventListener("click", onDocClick);
+    document.addEventListener("keydown", onKeyDown);
 
     container.appendChild(el("div", { class: "st-layout" }, [
       topPane,
@@ -1623,15 +2549,20 @@
     ]));
 
     refreshAll();
+    updateUndoRedoBtns();
 
     if (activeFileId) {
       window.Ultima.FS.readAsync(activeFileId).then(function (full) {
-        if (full && full.content) loadProjectJSON(full.content, full.id);
+        if (full && full.content) {
+          activeFolder = full.folder || activeFolder;
+          loadProjectJSON(full.content, full.id);
+        }
       }).catch(function (err) { window.Ultima.OS.toast(err.message); });
     }
 
     return function () {
       document.removeEventListener("click", onDocClick);
+      document.removeEventListener("keydown", onKeyDown);
     };
   }
 
